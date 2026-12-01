@@ -1,11 +1,11 @@
 {
-    "name": "koto_live",
-    "short_name": "koto_live",
+    "name": "Koto Live ? JP -> EN Studio",
+    "short_name": "Koto Live",
     "start_url": ".",
     "display": "standalone",
-    "background_color": "#0175C2",
-    "theme_color": "#0175C2",
-    "description": "A new Flutter project.",
+    "background_color": "#F7F5F0",
+    "theme_color": "#C84B31",
+    "description": "Washi Editorial Japanese-to-English live conversation studio.",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [
