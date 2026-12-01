@@ -1,10 +1,14 @@
 import 'dart:async';
 import 'dart:math' as math;
-import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:koto_live/core/result/result.dart';
 import 'package:record/record.dart';
+
+/// Special device ID representing native Windows WASAPI System Audio Loopback.
+const systemLoopbackDeviceId = '__wasapi_loopback__';
 
 /// A segmented speech utterance ready for translation.
 class CapturedAudioChunk {
@@ -162,8 +166,13 @@ class PcmVadChunker {
   }
 }
 
-/// Cross-platform audio recorder backed by `package:record` (Windows, Web, Android).
+/// Cross-platform audio recorder:
+/// - Windows: native WASAPI System Audio Loopback (Zoom/Teams/Meet/YouTube/Movies) + Microphones.
+/// - Web & Android: `package:record` PCM16 stream.
 class RecordAudioCaptureService implements AudioCaptureService {
+  static const _loopbackCtrl = MethodChannel('dev.sudip.koto_live/loopback_ctrl');
+  static const _loopbackStream = EventChannel('dev.sudip.koto_live/loopback_stream');
+
   final AudioRecorder _recorder = AudioRecorder();
   final StreamController<CapturedAudioChunk> _chunkCtrl =
       StreamController<CapturedAudioChunk>.broadcast();
@@ -171,9 +180,14 @@ class RecordAudioCaptureService implements AudioCaptureService {
       StreamController<double>.broadcast();
 
   StreamSubscription<Uint8List>? _pcmSub;
+  StreamSubscription<dynamic>? _loopbackSub;
   PcmVadChunker _vad = PcmVadChunker();
   Stopwatch? _stopwatch;
   bool _paused = false;
+  bool _usingLoopback = false;
+
+  bool get _supportsWindowsLoopback =>
+      !kIsWeb && defaultTargetPlatform == TargetPlatform.windows;
 
   @override
   Stream<CapturedAudioChunk> get chunks => _chunkCtrl.stream;
@@ -183,18 +197,74 @@ class RecordAudioCaptureService implements AudioCaptureService {
 
   @override
   Future<List<AudioInputOption>> listInputDevices() async {
+    final options = <AudioInputOption>[];
+    if (_supportsWindowsLoopback) {
+      options.add(
+        const AudioInputOption(
+          id: systemLoopbackDeviceId,
+          label: 'System Audio (Zoom / Teams / Meet / YouTube / Movies)',
+        ),
+      );
+    }
     try {
       final devices = await _recorder.listInputDevices();
-      return devices
-          .map((d) => AudioInputOption(id: d.id, label: d.label))
-          .toList(growable: false);
+      options.addAll(
+        devices.map((d) => AudioInputOption(id: d.id, label: 'Mic: ${d.label}')),
+      );
     } on Exception {
-      return const [];
+      // Ignore mic enumeration failures when only loopback is available.
+    }
+    return List<AudioInputOption>.unmodifiable(options);
+  }
+
+  void _handlePcmBytes(Uint8List pcmBytes) {
+    if (_paused) {
+      _levelCtrl.add(0);
+      return;
+    }
+    final nowSec = (_stopwatch?.elapsedMilliseconds ?? 0) / 1000.0;
+    final (level, chunk) = _vad.feedPcm16(pcmBytes, nowSec);
+    _levelCtrl.add(level);
+    if (chunk != null) {
+      _chunkCtrl.add(chunk);
     }
   }
 
   @override
   Future<Result<void, AudioCaptureFailure>> start({String? deviceId}) async {
+    final wantLoopback = _supportsWindowsLoopback &&
+        (deviceId == null || deviceId.isEmpty || deviceId == systemLoopbackDeviceId);
+
+    if (wantLoopback) {
+      try {
+        _vad = PcmVadChunker(rmsThreshold: 0.008);
+        _paused = false;
+        _usingLoopback = true;
+        _stopwatch = Stopwatch()..start();
+
+        _loopbackSub = _loopbackStream.receiveBroadcastStream().listen(
+          (dynamic event) {
+            if (event is Uint8List) {
+              _handlePcmBytes(event);
+            }
+          },
+          onError: (Object _) {
+            _levelCtrl.add(0);
+          },
+        );
+        await _loopbackCtrl.invokeMethod<bool>('start');
+        return const Ok(null);
+      } on Exception catch (e) {
+        await stop();
+        return Err(
+          AudioCaptureFailure(
+            code: 'loopback_failed',
+            message: 'Could not start Windows System Audio capture: $e',
+          ),
+        );
+      }
+    }
+
     try {
       final hasPerm = await _recorder.hasPermission();
       if (!hasPerm) {
@@ -219,6 +289,7 @@ class RecordAudioCaptureService implements AudioCaptureService {
 
       _vad = PcmVadChunker();
       _paused = false;
+      _usingLoopback = false;
       _stopwatch = Stopwatch()..start();
 
       final stream = await _recorder.startStream(
@@ -231,18 +302,7 @@ class RecordAudioCaptureService implements AudioCaptureService {
       );
 
       _pcmSub = stream.listen(
-        (pcmBytes) {
-          if (_paused) {
-            _levelCtrl.add(0);
-            return;
-          }
-          final nowSec = (_stopwatch?.elapsedMilliseconds ?? 0) / 1000.0;
-          final (level, chunk) = _vad.feedPcm16(pcmBytes, nowSec);
-          _levelCtrl.add(level);
-          if (chunk != null) {
-            _chunkCtrl.add(chunk);
-          }
-        },
+        _handlePcmBytes,
         onError: (Object _) {
           _levelCtrl.add(0);
         },
@@ -266,6 +326,16 @@ class RecordAudioCaptureService implements AudioCaptureService {
 
   @override
   Future<void> stop() async {
+    if (_usingLoopback) {
+      _usingLoopback = false;
+      try {
+        await _loopbackCtrl.invokeMethod<bool>('stop');
+      } on Exception {
+        // Ignore platform stop errors on teardown.
+      }
+      await _loopbackSub?.cancel();
+      _loopbackSub = null;
+    }
     await _pcmSub?.cancel();
     _pcmSub = null;
     final nowSec = (_stopwatch?.elapsedMilliseconds ?? 0) / 1000.0;
