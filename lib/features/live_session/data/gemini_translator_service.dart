@@ -90,9 +90,13 @@ class GeminiTranslatorService implements TranslatorService {
           .join()
           .trim();
       return Ok(text);
-    } on Exception catch (e) {
-      return Err(
-        TranslationFailure(code: 'network', message: 'Network error: $e'),
+    } on Exception {
+      return const Err(
+        TranslationFailure(
+          code: 'network',
+          message:
+              'Could not reach Google servers. Check your internet connection, VPN, or firewall and try again.',
+        ),
       );
     }
   }
@@ -102,24 +106,55 @@ class GeminiTranslatorService implements TranslatorService {
     if (status == 402 || lower.contains('prepayment credits')) {
       return const TranslationFailure(
         code: 'payment_required',
-        message: 'AI Studio prepayment credits depleted (402). Enable Vertex AI mode for Google Cloud credits.',
+        message:
+            'Your key works, but this AI Studio project has 0 prepay balance left. Create a fresh free-tier key in a new project at aistudio.google.com/apikey, or enable Vertex AI if using Google Cloud credits.',
+      );
+    }
+    if (status == 403 && lower.contains('endpoints.predict')) {
+      return const TranslationFailure(
+        code: 'iam_missing',
+        message:
+            'Your Vertex AI key reached Google Cloud, but its service account needs permission. In Cloud Console -> IAM, grant "Agent Platform user" (roles/aiplatform.user) to that service account, wait 20 seconds, and test again.',
+      );
+    }
+    if (status == 403 && lower.contains('blocked')) {
+      return const TranslationFailure(
+        code: 'api_restricted',
+        message:
+            'This key has API restrictions blocking audio requests. Open Credentials in Cloud Console and allow "Agent Platform API" (or use a free AIza... key from aistudio.google.com/apikey).',
+      );
+    }
+    if (status == 403 && lower.contains('disabled')) {
+      return const TranslationFailure(
+        code: 'api_disabled',
+        message:
+            'Vertex AI / Agent Platform API is disabled on this Google Cloud project. Enable it in Cloud Console -> APIs & Services, or switch to a free AIza... key.',
       );
     }
     if (status == 401 || status == 403) {
       return TranslationFailure(
         code: 'auth_denied',
-        message: 'Permission denied ($status). Verify your API key and Vertex AI / AI Studio toggle.',
+        message:
+            'Your key was rejected ($status). Make sure you copied the full key and matched Vertex AI vs. AI Studio mode.',
+      );
+    }
+    if (status == 404) {
+      return const TranslationFailure(
+        code: 'model_not_found',
+        message:
+            'Selected model is not enabled on this endpoint. Switch the Model dropdown to "gemini-3.5-flash-lite" and test again.',
       );
     }
     if (status == 429) {
       return const TranslationFailure(
         code: 'rate_limit',
-        message: 'Rate limit reached (429). Waiting for the next speech segment.',
+        message:
+            'Your key is valid, but you hit the temporary speed limit (429). Wait about 30 seconds or switch to "gemini-3.5-flash-lite".',
       );
     }
     return TranslationFailure(
       code: 'http_$status',
-      message: 'API returned HTTP $status.',
+      message: 'The translation server returned HTTP $status. Please try again in a moment.',
     );
   }
 

@@ -3,6 +3,7 @@ import 'dart:typed_data';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:koto_live/app.dart';
+import 'package:koto_live/core/app_version.dart';
 import 'package:koto_live/features/live_session/data/audio_recorder_service.dart';
 import 'package:koto_live/features/live_session/data/gemini_translator_service.dart';
 import 'package:koto_live/features/sessions/domain/conversation_turn.dart';
@@ -82,6 +83,13 @@ void main() {
       expect(wav.length, 44 + 3200);
       expect(String.fromCharCodes(wav.sublist(0, 4)), 'RIFF');
       expect(String.fromCharCodes(wav.sublist(8, 12)), 'WAVE');
+    });
+
+    test('AppVersion.isNewer compares semantic versions accurately', () {
+      expect(AppVersion.isNewer('v1.2.0'), isTrue);
+      expect(AppVersion.isNewer('v2.0.0', localVersion: '1.9.9'), isTrue);
+      expect(AppVersion.isNewer('v1.1.0'), isFalse);
+      expect(AppVersion.isNewer('v1.0.9'), isFalse);
     });
   });
 

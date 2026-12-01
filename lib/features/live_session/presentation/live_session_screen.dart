@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:koto_live/core/services/app_update_service.dart';
 import 'package:koto_live/core/services/text_export_service.dart';
 import 'package:koto_live/core/services/window_overlay_service.dart';
 import 'package:koto_live/core/theme/washi_tokens.dart';
@@ -21,6 +22,17 @@ class LiveSessionScreen extends ConsumerStatefulWidget {
 
 class _LiveSessionScreenState extends ConsumerState<LiveSessionScreen> {
   final ScrollController _scrollController = ScrollController();
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      unawaited(
+        ref.read(appUpdateProvider.notifier).checkForUpdates(silentIfUpToDate: true),
+      );
+    });
+  }
 
   @override
   void dispose() {
@@ -142,6 +154,7 @@ class _LiveSessionScreenState extends ConsumerState<LiveSessionScreen> {
       ),
       body: Column(
         children: [
+          const _UpdateAvailableBanner(),
           if (live.errorMessage != null)
             _ErrorBanner(message: live.errorMessage!),
           Expanded(
@@ -220,6 +233,49 @@ class _LiveSessionScreenState extends ConsumerState<LiveSessionScreen> {
             onRefreshDevices: () {
               unawaited(ref.read(liveSessionProvider.notifier).refreshDevices());
             },
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _UpdateAvailableBanner extends ConsumerWidget {
+  const _UpdateAvailableBanner();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final update = ref.watch(appUpdateProvider);
+    final newer = update.availableUpdate;
+    if (newer == null) return const SizedBox.shrink();
+    final washi = context.washi;
+
+    return Container(
+      width: double.infinity,
+      color: washi.vermilionSoft,
+      padding: const EdgeInsetsDirectional.symmetric(horizontal: 18, vertical: 8),
+      child: Row(
+        children: [
+          Icon(Icons.new_releases_outlined, size: 18, color: washi.vermilion),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              "Koto Live ${newer.version} is available — check Settings for What's New.",
+              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                    color: washi.inkPrimary,
+                    fontWeight: FontWeight.w500,
+                  ),
+            ),
+          ),
+          TextButton(
+            onPressed: update.isDownloading
+                ? null
+                : () {
+                    unawaited(
+                      ref.read(appUpdateProvider.notifier).installAvailableUpdate(),
+                    );
+                  },
+            child: Text(update.isDownloading ? 'Downloading...' : 'Update Now'),
           ),
         ],
       ),
