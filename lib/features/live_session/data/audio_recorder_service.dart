@@ -65,6 +65,8 @@ class PcmVadChunker {
   bool _inSpeech = false;
   double _speechStartSec = 0;
   int _silenceSamples = 0;
+  int _voicedSamples = 0;
+  double _peakAbs = 0;
 
   int get _preRollMaxBytes => (sampleRate * 0.25).round() * 2;
 
@@ -75,9 +77,12 @@ class PcmVadChunker {
 
     final bd = ByteData.sublistView(pcmBytes);
     var sumSq = 0.0;
+    var localPeak = 0.0;
     for (var i = 0; i < sampleCount; i++) {
       final s = bd.getInt16(i * 2, Endian.little) / 32768.0;
       sumSq += s * s;
+      final a = s.abs();
+      if (a > localPeak) localPeak = a;
     }
     final rms = math.sqrt(sumSq / sampleCount);
     final normalizedLevel = (rms * 7.5).clamp(0.0, 1.0);
@@ -95,6 +100,8 @@ class PcmVadChunker {
           ..addAll(pcmBytes);
         _preRollBytes.clear();
         _silenceSamples = 0;
+        _voicedSamples = sampleCount;
+        _peakAbs = localPeak;
       } else {
         _preRollBytes.addAll(pcmBytes);
         if (_preRollBytes.length > _preRollMaxBytes) {
@@ -105,8 +112,10 @@ class PcmVadChunker {
     }
 
     _activeBytes.addAll(pcmBytes);
+    if (localPeak > _peakAbs) _peakAbs = localPeak;
     if (isVoiced) {
       _silenceSamples = 0;
+      _voicedSamples += sampleCount;
     } else {
       _silenceSamples += sampleCount;
     }
@@ -127,12 +136,18 @@ class PcmVadChunker {
   CapturedAudioChunk? _emit(double endSec) {
     final pcm = Uint8List.fromList(_activeBytes);
     final start = _speechStartSec;
+    final voicedSec = _voicedSamples / sampleRate;
+    final peak = _peakAbs;
     _activeBytes.clear();
     _silenceSamples = 0;
+    _voicedSamples = 0;
+    _peakAbs = 0;
     _inSpeech = false;
 
     final durationSec = (pcm.length / 2) / sampleRate;
-    if (durationSec < minSpeechSec) return null;
+    if (durationSec < minSpeechSec || voicedSec < 0.35 || peak < 0.045) {
+      return null;
+    }
 
     return CapturedAudioChunk(
       startSec: start,
@@ -237,7 +252,7 @@ class RecordAudioCaptureService implements AudioCaptureService {
 
     if (wantLoopback) {
       try {
-        _vad = PcmVadChunker(rmsThreshold: 0.008);
+        _vad = PcmVadChunker(rmsThreshold: 0.016);
         _paused = false;
         _usingLoopback = true;
         _stopwatch = Stopwatch()..start();

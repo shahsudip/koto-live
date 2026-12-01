@@ -166,10 +166,11 @@ class GeminiTranslatorService implements TranslatorService {
       ..writeln('- Assign the next speaker number only when a clearly different voice speaks.')
       ..writeln('- If multiple people speak in this clip, split them into ordered items in "turns".')
       ..writeln('Rules:')
-      ..writeln('1. Transcribe spoken audio faithfully in Japanese (or original language) into "jp".')
-      ..writeln('2. Translate each turn into clear, natural English into "en".')
-      ..writeln('3. If the clip is silence, music-only, or background noise, return {"has_speech": false, "turns": []}.')
-      ..writeln('4. Return ONLY valid JSON matching {"has_speech": true, "turns": [{"speaker": "Speaker 1", "jp": "...", "en": "..."}]}.');
+      ..writeln('1. Transcribe ONLY words clearly spoken in THIS exact audio clip in Japanese (or original language) into "jp".')
+      ..writeln('2. Translate each turn accurately into natural English into "en".')
+      ..writeln('3. NEVER guess, continue, or invent sentences that are not clearly audible in this clip.')
+      ..writeln('4. If the clip is silence, background music, sound effects, applause, or unclear mumbling, return {"has_speech": false, "turns": []}.')
+      ..writeln('5. Return ONLY valid JSON matching {"has_speech": true, "turns": [{"speaker": "Speaker 1", "jp": "...", "en": "..."}]}.');
 
     if (glossary.isNotEmpty) {
       systemPrompt
@@ -180,14 +181,9 @@ class GeminiTranslatorService implements TranslatorService {
 
     final userPrompt = StringBuffer();
     if (knownSpeakers.isNotEmpty) {
-      userPrompt.writeln('Known speakers so far: ${knownSpeakers.join(', ')}.');
+      userPrompt.writeln('Speaker labels used so far: ${knownSpeakers.join(', ')}.');
     }
-    if (recentContext.isNotEmpty) {
-      userPrompt
-        ..writeln('Recent conversation context (continuity only, do NOT repeat):')
-        ..writeln(recentContext.join('\n'));
-    }
-    userPrompt.writeln('Transcribe and translate ONLY the new audio clip as JSON.');
+    userPrompt.writeln('Transcribe and translate ONLY what is clearly spoken in the attached audio clip as JSON.');
 
     final res = await _postGenerateContent(
       settings: settings,
@@ -211,7 +207,7 @@ class GeminiTranslatorService implements TranslatorService {
             ],
           },
         ],
-        'generationConfig': {'temperature': 0.1},
+        'generationConfig': {'temperature': 0.0},
       },
     );
 

@@ -19,6 +19,8 @@ class LiveSessionNotifier extends Notifier<LiveSessionState> {
   bool _processingQueue = false;
   final List<String> _knownSpeakers = [];
   final List<String> _recentContext = [];
+  String _lastEmittedEn = '';
+  String _lastEmittedJp = '';
 
   @override
   LiveSessionState build() {
@@ -54,6 +56,8 @@ class LiveSessionNotifier extends Notifier<LiveSessionState> {
   void clearTranscript() {
     _knownSpeakers.clear();
     _recentContext.clear();
+    _lastEmittedEn = '';
+    _lastEmittedJp = '';
     state = state.copyWith(
       turns: const [],
       clearError: true,
@@ -72,6 +76,8 @@ class LiveSessionNotifier extends Notifier<LiveSessionState> {
 
     _knownSpeakers.clear();
     _recentContext.clear();
+    _lastEmittedEn = '';
+    _lastEmittedJp = '';
     _pendingQueue.clear();
 
     final audio = ref.read(audioCaptureServiceProvider);
@@ -202,17 +208,22 @@ class LiveSessionNotifier extends Notifier<LiveSessionState> {
               statusMessage: state.isRecording ? 'Listening...' : 'Idle',
             );
           case Ok(:final value):
-            if (value.isNotEmpty) {
-              for (final turn in value) {
-                if (!_knownSpeakers.contains(turn.speaker)) {
-                  _knownSpeakers.add(turn.speaker);
-                }
-                _recentContext.add('[${turn.speaker}] ${turn.enText.isNotEmpty ? turn.enText : turn.jpText}');
-                if (_recentContext.length > 8) {
-                  _recentContext.removeAt(0);
-                }
+            final freshTurns = <ConversationTurn>[];
+            for (final turn in value) {
+              final normEn = turn.enText.trim().toLowerCase();
+              final normJp = turn.jpText.trim();
+              final isDupEn = normEn.isNotEmpty && normEn == _lastEmittedEn;
+              final isDupJp = normJp.isNotEmpty && normJp == _lastEmittedJp;
+              if (isDupEn || isDupJp) continue;
+              _lastEmittedEn = normEn;
+              _lastEmittedJp = normJp;
+              if (!_knownSpeakers.contains(turn.speaker)) {
+                _knownSpeakers.add(turn.speaker);
               }
-              final merged = TranscriptFormatter.appendMergingSpeaker(state.turns, value);
+              freshTurns.add(turn);
+            }
+            if (freshTurns.isNotEmpty) {
+              final merged = TranscriptFormatter.appendMergingSpeaker(state.turns, freshTurns);
               state = state.copyWith(
                 turns: merged,
                 isTranslating: false,
