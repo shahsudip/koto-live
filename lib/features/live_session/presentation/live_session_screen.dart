@@ -29,7 +29,9 @@ class _LiveSessionScreenState extends ConsumerState<LiveSessionScreen> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       unawaited(
-        ref.read(appUpdateProvider.notifier).checkForUpdates(silentIfUpToDate: true),
+        ref
+            .read(appUpdateProvider.notifier)
+            .checkForUpdates(silentIfUpToDate: true),
       );
     });
   }
@@ -57,13 +59,17 @@ class _LiveSessionScreenState extends ConsumerState<LiveSessionScreen> {
     final messenger = ScaffoldMessenger.of(context);
     await TextExportService.copyToClipboard(content);
     if (!mounted) return;
-    messenger.showSnackBar(SnackBar(content: Text('Copied $label to clipboard.')));
+    messenger.showSnackBar(
+      SnackBar(content: Text('Copied $label to clipboard.')),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
     final live = ref.watch(liveSessionProvider);
-    final showJp = ref.watch(settingsProvider.select((s) => s.settings.showJapanese));
+    final showJp = ref.watch(
+      settingsProvider.select((s) => s.settings.showJapanese),
+    );
     final washi = context.washi;
 
     ref.listen<int>(
@@ -82,14 +88,18 @@ class _LiveSessionScreenState extends ConsumerState<LiveSessionScreen> {
           if (ref.read(overlayModeProvider.notifier).isSupported)
             TextButton.icon(
               onPressed: () {
-                unawaited(ref.read(overlayModeProvider.notifier).enterMiniMode());
+                unawaited(
+                  ref.read(overlayModeProvider.notifier).enterMiniMode(),
+                );
               },
               icon: const Icon(Icons.picture_in_picture_alt_rounded, size: 18),
               label: const Text('Mini Overlay'),
             ),
           TextButton.icon(
             onPressed: () {
-              unawaited(ref.read(settingsProvider.notifier).toggleShowJapanese());
+              unawaited(
+                ref.read(settingsProvider.notifier).toggleShowJapanese(),
+              );
             },
             icon: Icon(
               showJp ? Icons.translate_rounded : Icons.subtitles_off_outlined,
@@ -108,7 +118,10 @@ class _LiveSessionScreenState extends ConsumerState<LiveSessionScreen> {
                     unawaited(
                       _copyExport(
                         'Bilingual Transcript',
-                        TranscriptFormatter.toBilingualText('Live Session', turns),
+                        TranscriptFormatter.toBilingualText(
+                          'Live Session',
+                          turns,
+                        ),
                       ),
                     );
                   case 'jp':
@@ -135,7 +148,10 @@ class _LiveSessionScreenState extends ConsumerState<LiveSessionScreen> {
                 }
               },
               itemBuilder: (_) => const [
-                PopupMenuItem(value: 'bilingual', child: Text('Copy Bilingual (JP + EN)')),
+                PopupMenuItem(
+                  value: 'bilingual',
+                  child: Text('Copy Bilingual (JP + EN)'),
+                ),
                 PopupMenuItem(value: 'en', child: Text('Copy English Only')),
                 PopupMenuItem(value: 'jp', child: Text('Copy Japanese Only')),
                 PopupMenuItem(value: 'srt_en', child: Text('Copy English SRT')),
@@ -145,7 +161,9 @@ class _LiveSessionScreenState extends ConsumerState<LiveSessionScreen> {
               tooltip: 'Clear transcript',
               onPressed: live.isRecording
                   ? null
-                  : () => ref.read(liveSessionProvider.notifier).clearTranscript(),
+                  : () => ref
+                        .read(liveSessionProvider.notifier)
+                        .clearTranscript(),
               icon: const Icon(Icons.delete_sweep_outlined, size: 20),
             ),
           ],
@@ -173,7 +191,8 @@ class _LiveSessionScreenState extends ConsumerState<LiveSessionScreen> {
                           vertical: 20,
                         ),
                         itemCount: live.turns.length,
-                        separatorBuilder: (_, _) => Divider(color: washi.hairline),
+                        separatorBuilder: (_, _) =>
+                            Divider(color: washi.hairline),
                         itemBuilder: (context, index) => SpeakerTurnRow(
                           turn: live.turns[index],
                           showJapanese: showJp,
@@ -183,7 +202,10 @@ class _LiveSessionScreenState extends ConsumerState<LiveSessionScreen> {
             ),
           ),
           Padding(
-            padding: const EdgeInsetsDirectional.symmetric(horizontal: 20, vertical: 6),
+            padding: const EdgeInsetsDirectional.symmetric(
+              horizontal: 20,
+              vertical: 6,
+            ),
             child: Row(
               children: [
                 if (live.isTranslating)
@@ -221,7 +243,9 @@ class _LiveSessionScreenState extends ConsumerState<LiveSessionScreen> {
             onToggleRecord: () {
               final notifier = ref.read(liveSessionProvider.notifier);
               unawaited(
-                live.isRecording ? notifier.stopAndSave() : notifier.startRecording(),
+                live.isRecording
+                    ? notifier.stopAndSave()
+                    : notifier.startRecording(),
               );
             },
             onTogglePause: () {
@@ -231,7 +255,9 @@ class _LiveSessionScreenState extends ConsumerState<LiveSessionScreen> {
               ref.read(liveSessionProvider.notifier).selectDevice(id);
             },
             onRefreshDevices: () {
-              unawaited(ref.read(liveSessionProvider.notifier).refreshDevices());
+              unawaited(
+                ref.read(liveSessionProvider.notifier).refreshDevices(),
+              );
             },
           ),
         ],
@@ -253,18 +279,21 @@ class _UpdateAvailableBanner extends ConsumerWidget {
     return Container(
       width: double.infinity,
       color: washi.vermilionSoft,
-      padding: const EdgeInsetsDirectional.symmetric(horizontal: 18, vertical: 8),
+      padding: const EdgeInsetsDirectional.symmetric(
+        horizontal: 18,
+        vertical: 8,
+      ),
       child: Row(
         children: [
           Icon(Icons.new_releases_outlined, size: 18, color: washi.vermilion),
           const SizedBox(width: 10),
           Expanded(
             child: Text(
-              "Koto Live ${newer.version} is available — check Settings for What's New.",
+              "Koto Live ${newer.version} is available ? check Settings for What's New.",
               style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                    color: washi.inkPrimary,
-                    fontWeight: FontWeight.w500,
-                  ),
+                color: washi.inkPrimary,
+                fontWeight: FontWeight.w500,
+              ),
             ),
           ),
           TextButton(
@@ -272,7 +301,9 @@ class _UpdateAvailableBanner extends ConsumerWidget {
                 ? null
                 : () {
                     unawaited(
-                      ref.read(appUpdateProvider.notifier).installAvailableUpdate(),
+                      ref
+                          .read(appUpdateProvider.notifier)
+                          .installAvailableUpdate(),
                     );
                   },
             child: Text(update.isDownloading ? 'Downloading...' : 'Update Now'),
@@ -294,7 +325,10 @@ class _ErrorBanner extends StatelessWidget {
     return Container(
       width: double.infinity,
       color: washi.vermilionSoft,
-      padding: const EdgeInsetsDirectional.symmetric(horizontal: 20, vertical: 10),
+      padding: const EdgeInsetsDirectional.symmetric(
+        horizontal: 20,
+        vertical: 10,
+      ),
       child: Row(
         children: [
           Icon(Icons.info_outline_rounded, size: 18, color: washi.vermilion),
@@ -302,9 +336,9 @@ class _ErrorBanner extends StatelessWidget {
           Expanded(
             child: Text(
               message,
-              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                    color: washi.inkPrimary,
-                  ),
+              style: Theme.of(
+                context,
+              ).textTheme.bodyMedium?.copyWith(color: washi.inkPrimary),
             ),
           ),
         ],
@@ -348,7 +382,9 @@ class _EmptyStudioState extends StatelessWidget {
           ),
           const SizedBox(height: 18),
           Text(
-            isRecording ? 'Listening for speech...' : 'A quiet page for live Japanese -> English.',
+            isRecording
+                ? 'Listening for speech...'
+                : 'A quiet page for live Japanese -> English.',
             textAlign: TextAlign.center,
             style: Theme.of(context).textTheme.headlineSmall,
           ),

@@ -86,10 +86,42 @@ void main() {
     });
 
     test('AppVersion.isNewer compares semantic versions accurately', () {
-      expect(AppVersion.isNewer('v1.2.0'), isTrue);
+      expect(AppVersion.isNewer('v1.3.0'), isTrue);
       expect(AppVersion.isNewer('v2.0.0', localVersion: '1.9.9'), isTrue);
-      expect(AppVersion.isNewer('v1.1.0'), isFalse);
-      expect(AppVersion.isNewer('v1.0.9'), isFalse);
+      expect(AppVersion.isNewer('v1.2.0'), isFalse);
+      expect(AppVersion.isNewer('v1.1.9'), isFalse);
+    });
+
+    test('PcmVadChunker catches soft quiet speech and boosts gain without triggering on silence', () {
+      final vad = PcmVadChunker(
+        silenceSec: 0.4,
+        minSpeechSec: 0.3,
+        rmsThreshold: 0.0035,
+        minPeakThreshold: 0.010,
+      );
+      // Generate 0.5s of very quiet speech (amplitude 0.025, ~ -32 dBFS)
+      const quietSamples = 8000;
+      final quietPcm = Uint8List(quietSamples * 2);
+      final bd = ByteData.sublistView(quietPcm);
+      for (var i = 0; i < quietSamples; i++) {
+        final v = (0.025 * 32767.0 * (i.isEven ? 1.0 : -1.0)).round();
+        bd.setInt16(i * 2, v, Endian.little);
+      }
+      final silencePcm = Uint8List(quietSamples * 2);
+
+      final (_, midChunk) = vad.feedPcm16(quietPcm, 0.5);
+      expect(midChunk, isNull);
+      final (_, emitted) = vad.feedPcm16(silencePcm, 1);
+      expect(emitted, isNotNull);
+
+      // Verify automatic gain boost amplified the quiet signal well above original 0.025
+      final wavBd = ByteData.sublistView(emitted!.wavBytes, 44);
+      var boostedPeak = 0;
+      for (var i = 0; i < 4000; i++) {
+        final a = wavBd.getInt16(i * 2, Endian.little).abs();
+        if (a > boostedPeak) boostedPeak = a;
+      }
+      expect(boostedPeak, greaterThan(6000));
     });
   });
 

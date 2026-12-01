@@ -44,14 +44,15 @@ abstract interface class AudioCaptureService {
   Future<void> dispose();
 }
 
-/// Pure Dart 16 kHz PCM16 energy VAD chunker and RIFF WAV encoder.
+/// Pure Dart 16 kHz PCM16 adaptive-floor VAD chunker with automatic soft-voice gain boost.
 class PcmVadChunker {
   PcmVadChunker({
     this.sampleRate = 16000,
     this.silenceSec = 0.85,
     this.maxChunkSec = 10.0,
-    this.minSpeechSec = 0.55,
-    this.rmsThreshold = 0.015,
+    this.minSpeechSec = 0.40,
+    this.rmsThreshold = 0.005,
+    this.minPeakThreshold = 0.012,
   });
 
   final int sampleRate;
@@ -59,6 +60,7 @@ class PcmVadChunker {
   final double maxChunkSec;
   final double minSpeechSec;
   final double rmsThreshold;
+  final double minPeakThreshold;
 
   final List<int> _activeBytes = [];
   final List<int> _preRollBytes = [];
@@ -67,8 +69,9 @@ class PcmVadChunker {
   int _silenceSamples = 0;
   int _voicedSamples = 0;
   double _peakAbs = 0;
+  double _noiseFloor = 0.002;
 
-  int get _preRollMaxBytes => (sampleRate * 0.25).round() * 2;
+  int get _preRollMaxBytes => (sampleRate * 0.30).round() * 2;
 
   /// Returns (rmsNormalized 0..1, optional completed WAV chunk).
   (double, CapturedAudioChunk?) feedPcm16(Uint8List pcmBytes, double nowSec) {
@@ -85,8 +88,9 @@ class PcmVadChunker {
       if (a > localPeak) localPeak = a;
     }
     final rms = math.sqrt(sumSq / sampleCount);
-    final normalizedLevel = (rms * 7.5).clamp(0.0, 1.0);
-    final isVoiced = rms >= rmsThreshold;
+    final normalizedLevel = (rms * 14.0).clamp(0.0, 1.0);
+    final adaptiveThreshold = math.max(rmsThreshold, _noiseFloor * 2.2);
+    final isVoiced = rms >= adaptiveThreshold || localPeak >= (minPeakThreshold * 1.4);
     final durationSec = sampleCount / sampleRate;
 
     if (!_inSpeech) {
@@ -103,6 +107,8 @@ class PcmVadChunker {
         _voicedSamples = sampleCount;
         _peakAbs = localPeak;
       } else {
+        // Slowly adapt ambient noise floor during quiet frames
+        _noiseFloor = (_noiseFloor * 0.92) + (rms * 0.08);
         _preRollBytes.addAll(pcmBytes);
         if (_preRollBytes.length > _preRollMaxBytes) {
           _preRollBytes.removeRange(0, _preRollBytes.length - _preRollMaxBytes);
@@ -145,15 +151,39 @@ class PcmVadChunker {
     _inSpeech = false;
 
     final durationSec = (pcm.length / 2) / sampleRate;
-    if (durationSec < minSpeechSec || voicedSec < 0.35 || peak < 0.045) {
+    if (durationSec < minSpeechSec || voicedSec < 0.25 || peak < minPeakThreshold) {
       return null;
     }
 
+    final boosted = normalizeSoftSpeech(pcm, peakAbs: peak);
     return CapturedAudioChunk(
       startSec: start,
       endSec: endSec,
-      wavBytes: encodeWav(pcm, sampleRate: sampleRate),
+      wavBytes: encodeWav(boosted, sampleRate: sampleRate),
     );
+  }
+
+  /// Applies bounded automatic gain (up to 12x / +21.5 dB) so quiet/distant voices
+  /// arrive at studio loudness (peak ~ 0.85) for accurate transcription.
+  static Uint8List normalizeSoftSpeech(
+    Uint8List pcm16Mono, {
+    required double peakAbs,
+    double targetPeak = 0.85,
+    double maxGain = 12.0,
+  }) {
+    if (peakAbs <= 1e-6 || peakAbs >= targetPeak) return pcm16Mono;
+    final gain = math.min(maxGain, targetPeak / peakAbs);
+    if (gain <= 1.05) return pcm16Mono;
+
+    final sampleCount = pcm16Mono.length ~/ 2;
+    final src = ByteData.sublistView(pcm16Mono);
+    final out = Uint8List(pcm16Mono.length);
+    final dst = ByteData.sublistView(out);
+    for (var i = 0; i < sampleCount; i++) {
+      final s = (src.getInt16(i * 2, Endian.little) * gain).round().clamp(-32768, 32767);
+      dst.setInt16(i * 2, s, Endian.little);
+    }
+    return out;
   }
 
   /// Wraps raw 16-bit mono little-endian PCM bytes with a standard 44-byte RIFF WAV header.
@@ -252,7 +282,7 @@ class RecordAudioCaptureService implements AudioCaptureService {
 
     if (wantLoopback) {
       try {
-        _vad = PcmVadChunker(rmsThreshold: 0.016);
+        _vad = PcmVadChunker(rmsThreshold: 0.0035, minPeakThreshold: 0.010);
         _paused = false;
         _usingLoopback = true;
         _stopwatch = Stopwatch()..start();

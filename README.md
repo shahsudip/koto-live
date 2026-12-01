@@ -1,4 +1,4 @@
-# Koto Live — Multi-Language Live Conversation Studio (`v1.1.0`)
+# Koto Live — Multi-Language Live Conversation Studio (`v1.2.0`)
 
 A calm, Washi-paper editorial live conversation translator for **Windows Desktop**, **Android**, and **Web / iPhone (PWA)** powered by **Vertex AI / Gemini**.
 
@@ -6,7 +6,7 @@ Captures live audio directly from **Zoom, Microsoft Teams, Google Meet, YouTube,
 
 ---
 
-## Direct Downloads — Always Latest (`v1.1.0`)
+## Direct Downloads — Always Latest (`v1.2.0`)
 
 No Git clone or GitHub login needed — links always point to the newest release ([All Releases](https://github.com/shahsudip/koto-live-releases/releases/latest)):
 
@@ -19,7 +19,8 @@ No Git clone or GitHub login needed — links always point to the newest release
 
 ---
 
-## What's New in `v1.1.0`
+## What's New in `v1.2.0`
+- **Soft & Distant Voice Capture**: Adaptive noise-floor VAD + automatic 12x (+21.5 dB) speech gain normalization so quiet/distant meeting speakers are captured and translated clearly without hallucinations.
 - **Transparent, Draggable Mini-Caption Overlay**: Click **Mini Overlay** to collapse Koto Live into a sleek, Always-on-Top floating box over Zoom, Teams, Google Meet, YouTube, or Movies with an Opacity slider (`40% – 100%`).
 - **15+ Popular Languages**: Auto-Detect spoken language + translate into English, Japanese, Hindi, Nepali, Chinese, Korean, Spanish, French, German, Vietnamese, Thai, Indonesian, Portuguese, Arabic, or Russian.
 - **In-App Version & 1-Click Auto-Updater**: Automatically checks `koto-live-releases` for newer versions, displays **What's New**, and installs updates in place.

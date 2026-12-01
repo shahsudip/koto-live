@@ -1,6 +1,6 @@
 /// Single source of truth for Koto Live version metadata and release repo coordinates.
 abstract final class AppVersion {
-  static const String current = '1.1.0';
+  static const String current = '1.2.0';
   static const String releasesRepo = 'shahsudip/koto-live-releases';
   static const String latestReleaseApi =
       'https://api.github.com/repos/$releasesRepo/releases/latest';
@@ -8,11 +8,11 @@ abstract final class AppVersion {
       'https://github.com/$releasesRepo/releases/latest';
 
   static const String whatsNewCurrent = '''
+- Soft & distant voice capture: adaptive noise-floor VAD + automatic 12x (+21.5 dB) speech gain boost for quiet meeting speakers
 - Transparent, draggable Mini-Caption Overlay for Zoom, Teams, Meet, YouTube & Movies
-- Native Windows WASAPI System Audio Loopback (no virtual cables needed)
-- 15+ popular languages with Auto-Detect spoken language
+- Native Windows WASAPI System Audio Loopback + 15+ popular languages
 - Anti-hallucination engine + continuous same-speaker paragraph merging
-- Masked API key protection + in-app Update Checker with What's New''';
+- Masked API key protection + 1-click in-app Auto-Updater''';
 
   /// Returns true when [remoteTag] (e.g. `v1.2.0`) is strictly newer than [localVersion].
   static bool isNewer(String remoteTag, {String localVersion = current}) {
