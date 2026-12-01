@@ -158,16 +158,22 @@ class GeminiTranslatorService implements TranslatorService {
     required List<String> recentContext,
   }) async {
     final glossary = settings.glossary.trim();
+    final srcLang = settings.sourceLanguage;
+    final dstLang = settings.targetLanguage;
+    final srcRule = srcLang == 'Auto-Detect'
+        ? 'the spoken language as heard'
+        : srcLang;
+
     final systemPrompt = StringBuffer()
-      ..writeln('You are a real-time professional Japanese-to-English conversation transcriber and translator.')
+      ..writeln('You are a real-time professional live conversation transcriber and translator ($srcLang -> $dstLang).')
       ..writeln('You will receive a short audio clip from a meeting, YouTube video, or movie.')
       ..writeln('Dynamically identify distinct voices as "Speaker 1", "Speaker 2", "Speaker 3", etc.')
       ..writeln('- Reuse the same speaker label when the same voice continues speaking.')
       ..writeln('- Assign the next speaker number only when a clearly different voice speaks.')
       ..writeln('- If multiple people speak in this clip, split them into ordered items in "turns".')
       ..writeln('Rules:')
-      ..writeln('1. Transcribe ONLY words clearly spoken in THIS exact audio clip in Japanese (or original language) into "jp".')
-      ..writeln('2. Translate each turn accurately into natural English into "en".')
+      ..writeln('1. Transcribe ONLY words clearly spoken in THIS exact audio clip in $srcRule into "jp".')
+      ..writeln('2. Translate each turn accurately into natural $dstLang into "en".')
       ..writeln('3. NEVER guess, continue, or invent sentences that are not clearly audible in this clip.')
       ..writeln('4. If the clip is silence, background music, sound effects, applause, or unclear mumbling, return {"has_speech": false, "turns": []}.')
       ..writeln('5. Return ONLY valid JSON matching {"has_speech": true, "turns": [{"speaker": "Speaker 1", "jp": "...", "en": "..."}]}.');

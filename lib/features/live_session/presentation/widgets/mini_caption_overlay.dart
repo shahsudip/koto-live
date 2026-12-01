@@ -1,0 +1,238 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:google_fonts/google_fonts.dart';
+import 'package:koto_live/core/services/window_overlay_service.dart';
+import 'package:koto_live/core/theme/washi_tokens.dart';
+import 'package:koto_live/features/live_session/presentation/live_session_notifier.dart';
+import 'package:koto_live/features/settings/presentation/settings_notifier.dart';
+
+/// Compact, draggable, transparent floating live-speech box that sits over meetings or movies.
+class MiniCaptionOverlay extends ConsumerStatefulWidget {
+  const MiniCaptionOverlay({super.key});
+
+  @override
+  ConsumerState<MiniCaptionOverlay> createState() => _MiniCaptionOverlayState();
+}
+
+class _MiniCaptionOverlayState extends ConsumerState<MiniCaptionOverlay> {
+  final ScrollController _scrollCtrl = ScrollController();
+
+  @override
+  void dispose() {
+    _scrollCtrl.dispose();
+    super.dispose();
+  }
+
+  void _scrollToEnd() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!_scrollCtrl.hasClients) return;
+      unawaited(
+        _scrollCtrl.animateTo(
+          _scrollCtrl.position.maxScrollExtent,
+          duration: const Duration(milliseconds: 180),
+          curve: Curves.easeOut,
+        ),
+      );
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final live = ref.watch(liveSessionProvider);
+    final overlay = ref.watch(overlayModeProvider);
+    final showOriginal = ref.watch(
+      settingsProvider.select((s) => s.settings.showJapanese),
+    );
+    final washi = context.washi;
+
+    ref
+      ..listen<int>(
+        liveSessionProvider.select((s) => s.turns.length),
+        (_, _) => _scrollToEnd(),
+      )
+      ..listen<String>(
+        liveSessionProvider.select(
+          (s) => s.turns.isEmpty ? '' : s.turns.last.enText,
+        ),
+        (_, _) => _scrollToEnd(),
+      );
+
+    final latestTurn = live.turns.isEmpty ? null : live.turns.last;
+
+    return Scaffold(
+      backgroundColor: washi.paper,
+      body: Container(
+        decoration: BoxDecoration(
+          border: Border.all(color: washi.hairline),
+        ),
+        child: Column(
+          children: [
+            // Draggable slim top bar
+            GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onPanStart: (_) {
+                unawaited(ref.read(overlayModeProvider.notifier).startWindowDrag());
+              },
+              child: Container(
+                height: 36,
+                padding: const EdgeInsetsDirectional.symmetric(horizontal: 10),
+                decoration: BoxDecoration(
+                  color: washi.paperElevated,
+                  border: Border(bottom: BorderSide(color: washi.hairline)),
+                ),
+                child: Row(
+                  children: [
+                    Icon(Icons.drag_indicator_rounded, size: 16, color: washi.inkMuted),
+                    const SizedBox(width: 6),
+                    Container(
+                      width: 8,
+                      height: 8,
+                      decoration: BoxDecoration(
+                        color: live.isRecording && !live.isPaused
+                            ? washi.vermilion
+                            : washi.inkMuted,
+                        shape: BoxShape.circle,
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Text(
+                      latestTurn != null
+                          ? latestTurn.speaker
+                          : (live.isRecording ? 'Listening...' : 'Koto Live'),
+                      style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                            color: latestTurn != null
+                                ? washi.inkForSpeaker(latestTurn.speaker)
+                                : washi.inkSecondary,
+                            fontWeight: FontWeight.w700,
+                          ),
+                    ),
+                    const Spacer(),
+                    Icon(Icons.opacity_rounded, size: 14, color: washi.inkMuted),
+                    SizedBox(
+                      width: 74,
+                      child: SliderTheme(
+                        data: SliderTheme.of(context).copyWith(
+                          trackHeight: 2,
+                          thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 5),
+                          overlayShape: SliderComponentShape.noOverlay,
+                        ),
+                        child: Slider(
+                          value: overlay.opacity,
+                          min: 0.40,
+                          activeColor: washi.vermilion,
+                          onChanged: (v) {
+                            unawaited(ref.read(overlayModeProvider.notifier).setOpacity(v));
+                          },
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 4),
+                    IconButton(
+                      tooltip: live.isRecording ? 'Stop & Archive' : 'Start Listening',
+                      iconSize: 18,
+                      padding: EdgeInsets.zero,
+                      constraints: const BoxConstraints(minWidth: 30, minHeight: 30),
+                      onPressed: live.isSaving
+                          ? null
+                          : () {
+                              final n = ref.read(liveSessionProvider.notifier);
+                              unawaited(
+                                live.isRecording ? n.stopAndSave() : n.startRecording(),
+                              );
+                            },
+                      icon: Icon(
+                        live.isRecording
+                            ? Icons.stop_rounded
+                            : Icons.fiber_manual_record_rounded,
+                        color: live.isRecording ? washi.inkPrimary : washi.vermilion,
+                      ),
+                    ),
+                    if (live.isRecording)
+                      IconButton(
+                        tooltip: live.isPaused ? 'Resume' : 'Pause',
+                        iconSize: 18,
+                        padding: EdgeInsets.zero,
+                        constraints: const BoxConstraints(minWidth: 30, minHeight: 30),
+                        onPressed: () {
+                          unawaited(ref.read(liveSessionProvider.notifier).togglePause());
+                        },
+                        icon: Icon(
+                          live.isPaused ? Icons.play_arrow_rounded : Icons.pause_rounded,
+                          color: washi.inkPrimary,
+                        ),
+                      ),
+                    IconButton(
+                      tooltip: 'Expand to full studio',
+                      iconSize: 18,
+                      padding: EdgeInsets.zero,
+                      constraints: const BoxConstraints(minWidth: 30, minHeight: 30),
+                      onPressed: () {
+                        unawaited(ref.read(overlayModeProvider.notifier).exitMiniMode());
+                      },
+                      icon: Icon(Icons.open_in_full_rounded, color: washi.inkSecondary),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            // Live speech caption area only
+            Expanded(
+              child: latestTurn == null
+                  ? Center(
+                      child: Padding(
+                        padding: const EdgeInsetsDirectional.symmetric(horizontal: 16),
+                        child: Text(
+                          live.errorMessage ??
+                              (live.isRecording
+                                  ? 'Listening for live speech...'
+                                  : 'Click the red dot to start live captions.'),
+                          textAlign: TextAlign.center,
+                          style: Theme.of(context).textTheme.bodyMedium,
+                        ),
+                      ),
+                    )
+                  : SingleChildScrollView(
+                      controller: _scrollCtrl,
+                      padding: const EdgeInsetsDirectional.symmetric(
+                        horizontal: 14,
+                        vertical: 10,
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          SelectableText(
+                            latestTurn.enText.isNotEmpty
+                                ? latestTurn.enText
+                                : latestTurn.jpText,
+                            style: Theme.of(context).textTheme.bodyLarge?.copyWith(
+                                  fontSize: 15.5,
+                                  height: 1.45,
+                                  fontWeight: FontWeight.w500,
+                                  color: washi.inkPrimary,
+                                ),
+                          ),
+                          if (showOriginal &&
+                              latestTurn.jpText.isNotEmpty &&
+                              latestTurn.jpText != latestTurn.enText) ...[
+                            const SizedBox(height: 5),
+                            SelectableText(
+                              latestTurn.jpText,
+                              style: GoogleFonts.notoSansJp(
+                                fontSize: 12.5,
+                                height: 1.45,
+                                color: washi.inkSecondary,
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}

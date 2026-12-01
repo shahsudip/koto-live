@@ -27,6 +27,8 @@ bool FlutterWindow::OnCreate() {
   RegisterPlugins(flutter_controller_->engine());
   wasapi_loopback_ = std::make_unique<WasapiLoopbackChannel>(
       flutter_controller_->engine()->messenger(), GetHandle());
+  window_overlay_ = std::make_unique<WindowOverlayChannel>(
+      flutter_controller_->engine()->messenger(), GetHandle());
   SetChildContent(flutter_controller_->view()->GetNativeWindow());
 
   flutter_controller_->engine()->SetNextFrameCallback([&]() {
@@ -42,6 +44,7 @@ bool FlutterWindow::OnCreate() {
 }
 
 void FlutterWindow::OnDestroy() {
+  window_overlay_.reset();
   wasapi_loopback_.reset();
   if (flutter_controller_) {
     flutter_controller_ = nullptr;

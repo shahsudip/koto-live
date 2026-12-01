@@ -6,7 +6,7 @@ import 'package:koto_live/core/theme/washi_tokens.dart';
 import 'package:koto_live/features/settings/domain/app_settings.dart';
 import 'package:koto_live/features/settings/presentation/settings_notifier.dart';
 
-/// Editorial Settings screen for Vertex AI / Gemini key, model, glossary, and Washi paper theme.
+/// Editorial Settings screen with masked API key protection, 15+ languages, glossary, and Washi theme.
 class SettingsScreen extends ConsumerStatefulWidget {
   const SettingsScreen({super.key});
 
@@ -19,18 +19,23 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   late final TextEditingController _glossaryCtrl;
   late bool _useVertexAi;
   late String _model;
-  bool _obscureKey = true;
+  late String _sourceLanguage;
+  late String _targetLanguage;
+  bool _editingKey = false;
 
   @override
   void initState() {
     super.initState();
     final current = ref.read(settingsProvider).settings;
-    _apiKeyCtrl = TextEditingController(text: current.apiKey);
+    _apiKeyCtrl = TextEditingController();
     _glossaryCtrl = TextEditingController(text: current.glossary);
     _useVertexAi = current.useVertexAi;
     _model = AppSettings.supportedModels.contains(current.model)
         ? current.model
         : AppSettings.supportedModels.first;
+    _sourceLanguage = current.sourceLanguage;
+    _targetLanguage = current.targetLanguage;
+    _editingKey = !current.hasApiKey;
   }
 
   @override
@@ -42,19 +47,40 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
 
   AppSettings _draftSettings() {
     final current = ref.read(settingsProvider).settings;
+    final typedKey = _apiKeyCtrl.text.trim();
+    final effectiveKey = _editingKey && typedKey.isNotEmpty
+        ? typedKey
+        : current.apiKey;
     return current.copyWith(
-      apiKey: _apiKeyCtrl.text.trim(),
+      apiKey: effectiveKey,
       useVertexAi: _useVertexAi,
       model: _model,
+      sourceLanguage: _sourceLanguage,
+      targetLanguage: _targetLanguage,
       glossary: _glossaryCtrl.text,
     );
   }
 
   Future<void> _save() async {
     final messenger = ScaffoldMessenger.of(context);
-    await ref.read(settingsProvider.notifier).updateSettings(_draftSettings());
+    final draft = _draftSettings();
+    await ref.read(settingsProvider.notifier).updateSettings(draft);
     if (!mounted) return;
+    if (draft.hasApiKey) {
+      _apiKeyCtrl.clear();
+      setState(() => _editingKey = false);
+    }
     messenger.showSnackBar(const SnackBar(content: Text('Settings saved.')));
+  }
+
+  Future<void> _clearKey() async {
+    final current = ref.read(settingsProvider).settings;
+    await ref.read(settingsProvider.notifier).updateSettings(
+          current.copyWith(apiKey: ''),
+        );
+    if (!mounted) return;
+    _apiKeyCtrl.clear();
+    setState(() => _editingKey = true);
   }
 
   @override
@@ -76,22 +102,96 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           child: ListView(
             padding: const EdgeInsetsDirectional.all(24),
             children: [
-              Text('Translation Engine', style: Theme.of(context).textTheme.titleLarge),
-              const SizedBox(height: 14),
-              TextField(
-                controller: _apiKeyCtrl,
-                obscureText: _obscureKey,
-                decoration: InputDecoration(
-                  labelText: 'API Key (Vertex AI AQ... or Gemini AIza...)',
-                  suffixIcon: IconButton(
-                    tooltip: _obscureKey ? 'Show key' : 'Hide key',
-                    onPressed: () => setState(() => _obscureKey = !_obscureKey),
-                    icon: Icon(
-                      _obscureKey ? Icons.visibility_outlined : Icons.visibility_off_outlined,
+              Text('Languages', style: Theme.of(context).textTheme.titleLarge),
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  Expanded(
+                    child: DropdownButtonFormField<String>(
+                      initialValue: _sourceLanguage,
+                      isExpanded: true,
+                      decoration: const InputDecoration(labelText: 'Spoken Language'),
+                      items: AppSettings.sourceLanguages
+                          .map((l) => DropdownMenuItem(value: l, child: Text(l)))
+                          .toList(growable: false),
+                      onChanged: (v) {
+                        if (v != null) setState(() => _sourceLanguage = v);
+                      },
                     ),
                   ),
-                ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: DropdownButtonFormField<String>(
+                      initialValue: _targetLanguage,
+                      isExpanded: true,
+                      decoration: const InputDecoration(labelText: 'Translate To'),
+                      items: AppSettings.targetLanguages
+                          .map((l) => DropdownMenuItem(value: l, child: Text(l)))
+                          .toList(growable: false),
+                      onChanged: (v) {
+                        if (v != null) setState(() => _targetLanguage = v);
+                      },
+                    ),
+                  ),
+                ],
               ),
+              const SizedBox(height: 24),
+              Divider(color: washi.hairline),
+              const SizedBox(height: 20),
+              Text('Translation Engine', style: Theme.of(context).textTheme.titleLarge),
+              const SizedBox(height: 14),
+              if (state.settings.hasApiKey && !_editingKey)
+                Container(
+                  padding: const EdgeInsetsDirectional.symmetric(
+                    horizontal: 14,
+                    vertical: 12,
+                  ),
+                  decoration: BoxDecoration(
+                    color: washi.paperElevated,
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(color: washi.hairline),
+                  ),
+                  child: Row(
+                    children: [
+                      Icon(Icons.lock_outline_rounded, size: 18, color: washi.speakerInks[1]),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Text(
+                          'API Key saved (${state.settings.maskedApiKey}) — hidden for security',
+                          style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                                color: washi.inkPrimary,
+                              ),
+                        ),
+                      ),
+                      TextButton(
+                        onPressed: () => setState(() => _editingKey = true),
+                        child: const Text('Replace Key'),
+                      ),
+                      TextButton(
+                        onPressed: () => unawaited(_clearKey()),
+                        child: const Text('Remove'),
+                      ),
+                    ],
+                  ),
+                )
+              else
+                TextField(
+                  controller: _apiKeyCtrl,
+                  obscureText: true,
+                  decoration: InputDecoration(
+                    labelText: 'Paste Your Own API Key (Vertex AI AQ... or Gemini AIza...)',
+                    suffixIcon: state.settings.hasApiKey
+                        ? IconButton(
+                            tooltip: 'Cancel',
+                            onPressed: () => setState(() {
+                              _apiKeyCtrl.clear();
+                              _editingKey = false;
+                            }),
+                            icon: const Icon(Icons.close_rounded),
+                          )
+                        : null,
+                  ),
+                ),
               const SizedBox(height: 12),
               SwitchListTile(
                 contentPadding: EdgeInsets.zero,
@@ -169,13 +269,13 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               Text('Domain Glossary (Optional)', style: Theme.of(context).textTheme.titleLarge),
               const SizedBox(height: 6),
               Text(
-                'One entry per line (Japanese = English). Useful for technical terms or movie/anime names.',
+                'One entry per line (Source = Target). Useful for technical terms or movie/anime names.',
                 style: Theme.of(context).textTheme.bodyMedium,
               ),
               const SizedBox(height: 10),
               TextField(
                 controller: _glossaryCtrl,
-                maxLines: 5,
+                maxLines: 4,
                 decoration: const InputDecoration(
                   hintText: '基板 = PCB / circuit board\nリモコン = remote controller',
                 ),

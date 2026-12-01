@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:koto_live/core/services/text_export_service.dart';
+import 'package:koto_live/core/services/window_overlay_service.dart';
 import 'package:koto_live/core/theme/washi_tokens.dart';
 import 'package:koto_live/features/live_session/presentation/live_session_notifier.dart';
 import 'package:koto_live/features/live_session/presentation/widgets/recorder_control_bar.dart';
@@ -66,6 +67,14 @@ class _LiveSessionScreenState extends ConsumerState<LiveSessionScreen> {
           child: Divider(height: 1, color: washi.hairline),
         ),
         actions: [
+          if (ref.read(overlayModeProvider.notifier).isSupported)
+            TextButton.icon(
+              onPressed: () {
+                unawaited(ref.read(overlayModeProvider.notifier).enterMiniMode());
+              },
+              icon: const Icon(Icons.picture_in_picture_alt_rounded, size: 18),
+              label: const Text('Mini Overlay'),
+            ),
           TextButton.icon(
             onPressed: () {
               unawaited(ref.read(settingsProvider.notifier).toggleShowJapanese());
@@ -74,7 +83,7 @@ class _LiveSessionScreenState extends ConsumerState<LiveSessionScreen> {
               showJp ? Icons.translate_rounded : Icons.subtitles_off_outlined,
               size: 18,
             ),
-            label: Text(showJp ? 'JP + EN' : 'EN Only'),
+            label: Text(showJp ? 'Original + Trans' : 'Trans Only'),
           ),
           if (live.turns.isNotEmpty) ...[
             PopupMenuButton<String>(
