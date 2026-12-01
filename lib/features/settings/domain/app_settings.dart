@@ -16,15 +16,15 @@ class AppSettings {
   });
 
   factory AppSettings.defaults() => const AppSettings(
-        apiKey: '',
-        useVertexAi: true,
-        model: 'gemini-3.5-flash-lite',
-        sourceLanguage: 'Japanese',
-        targetLanguage: 'English',
-        glossary: '',
-        themeMode: ThemeMode.system,
-        showJapanese: true,
-      );
+    apiKey: '',
+    useVertexAi: true,
+    model: 'gemini-3.5-flash-lite',
+    sourceLanguage: 'Japanese',
+    targetLanguage: 'English',
+    glossary: '',
+    themeMode: ThemeMode.system,
+    showJapanese: true,
+  );
 
   factory AppSettings.fromJson(Map<String, dynamic> json) {
     final themeName = json['themeMode'] as String? ?? 'system';
@@ -104,25 +104,25 @@ class AppSettings {
 
   bool get hasApiKey => apiKey.trim().isNotEmpty;
 
-  /// Safe masked label (e.g. `••••••••••••5cXQ`) so the full key is never exposed on screen.
+  /// Safe masked label (e.g. `????????????5cXQ`) so the full key is never exposed on screen.
   String get maskedApiKey {
     final k = apiKey.trim();
     if (k.isEmpty) return '';
-    if (k.length <= 6) return '••••••';
-    return '••••••••••••${k.substring(k.length - 4)}';
+    if (k.length <= 6) return '??????';
+    return '????????????${k.substring(k.length - 4)}';
   }
 
   Map<String, dynamic> toJson() => {
-        'apiKey': apiKey,
-        'useVertexAi': useVertexAi,
-        'model': model,
-        'sourceLanguage': sourceLanguage,
-        'targetLanguage': targetLanguage,
-        'glossary': glossary,
-        'themeMode': themeMode.name,
-        'showJapanese': showJapanese,
-        'highAccuracyMode': highAccuracyMode,
-      };
+    'apiKey': apiKey,
+    'useVertexAi': useVertexAi,
+    'model': model,
+    'sourceLanguage': sourceLanguage,
+    'targetLanguage': targetLanguage,
+    'glossary': glossary,
+    'themeMode': themeMode.name,
+    'showJapanese': showJapanese,
+    'highAccuracyMode': highAccuracyMode,
+  };
 
   AppSettings copyWith({
     String? apiKey,
@@ -164,14 +164,14 @@ class AppSettings {
 
   @override
   int get hashCode => Object.hash(
-        apiKey,
-        useVertexAi,
-        model,
-        sourceLanguage,
-        targetLanguage,
-        glossary,
-        themeMode,
-        showJapanese,
-        highAccuracyMode,
-      );
+    apiKey,
+    useVertexAi,
+    model,
+    sourceLanguage,
+    targetLanguage,
+    glossary,
+    themeMode,
+    showJapanese,
+    highAccuracyMode,
+  );
 }

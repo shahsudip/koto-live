@@ -87,10 +87,10 @@ void main() {
     });
 
     test('AppVersion.isNewer compares semantic versions accurately', () {
-      expect(AppVersion.isNewer('v1.5.0'), isTrue);
+      expect(AppVersion.isNewer('v1.6.0'), isTrue);
       expect(AppVersion.isNewer('v2.0.0', localVersion: '1.9.9'), isTrue);
-      expect(AppVersion.isNewer('v1.4.0'), isFalse);
-      expect(AppVersion.isNewer('v1.3.9'), isFalse);
+      expect(AppVersion.isNewer('v1.5.0'), isFalse);
+      expect(AppVersion.isNewer('v1.4.9'), isFalse);
     });
 
     test('HallucinationGuard detects repetitive loops while allowing normal speech', () {

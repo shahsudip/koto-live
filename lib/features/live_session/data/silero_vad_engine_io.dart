@@ -4,22 +4,20 @@ import 'dart:typed_data';
 
 import 'package:flutter/services.dart';
 import 'package:koto_live/features/live_session/data/audio_recorder_service.dart';
+import 'package:koto_live/features/live_session/data/speaker_voiceprint_io.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:sherpa_onnx/sherpa_onnx.dart' as sherpa;
 
-/// Neural Silero VAD (ONNX) speech segmenter for Windows & Android.
-///
-/// Separates real human speech from drama BGM, keyboard clicks, and room noise,
-/// then applies soft-voice gain boost before emitting 16 kHz mono WAV chunks.
+/// Neural Silero VAD (ONNX) + WeSpeaker voiceprint segmenter for Windows & Android.
 class SileroVadEngine {
-  SileroVadEngine._(this._vad);
+  SileroVadEngine._(this._vad, this._voiceprint);
 
   static bool _bindingsInitialized = false;
   final sherpa.VoiceActivityDetector _vad;
+  final SpeakerVoiceprintEngine? _voiceprint;
   bool _disposed = false;
 
-  /// Loads `assets/models/silero_vad.onnx` and initializes Silero VAD on CPU.
-  /// Returns null if initialization fails so caller can fall back to energy VAD.
+  /// Loads `assets/models/silero_vad.onnx` and optional WeSpeaker voiceprint model on CPU.
   static Future<SileroVadEngine?> tryCreate() async {
     try {
       if (!_bindingsInitialized) {
@@ -49,7 +47,8 @@ class SileroVadEngine {
         config: config,
         bufferSizeInSeconds: 30,
       );
-      return SileroVadEngine._(vad);
+      final voiceprint = await SpeakerVoiceprintEngine.tryCreate();
+      return SileroVadEngine._(vad, voiceprint);
     } on Object {
       return null;
     }
@@ -100,6 +99,7 @@ class SileroVadEngine {
       }
 
       if (peakAbs < 0.008) continue;
+      final detectedSpeaker = _voiceprint?.identifySpeaker(samples);
       final boosted = PcmVadChunker.normalizeSoftSpeech(pcm, peakAbs: peakAbs);
       final startSec = seg.start / 16000.0;
       final endSec = (seg.start + samples.length) / 16000.0;
@@ -108,6 +108,7 @@ class SileroVadEngine {
           startSec: startSec,
           endSec: endSec,
           wavBytes: PcmVadChunker.encodeWav(boosted),
+          detectedSpeaker: detectedSpeaker,
         ),
       );
     }
@@ -117,6 +118,7 @@ class SileroVadEngine {
   void dispose() {
     if (_disposed) return;
     _disposed = true;
+    _voiceprint?.dispose();
     _vad.free();
   }
 }

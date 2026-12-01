@@ -25,23 +25,28 @@ class _SessionsScreenState extends ConsumerState<SessionsScreen> {
     final messenger = ScaffoldMessenger.of(context);
     await TextExportService.copyToClipboard(content);
     if (!mounted) return;
-    messenger.showSnackBar(SnackBar(content: Text('Copied $label to clipboard.')));
+    messenger.showSnackBar(
+      SnackBar(content: Text('Copied $label to clipboard.')),
+    );
   }
 
   List<MeetingSession> _filterSessions(List<MeetingSession> all) {
     final q = _searchQuery.trim().toLowerCase();
     if (q.isEmpty) return all;
-    return all.where((s) {
-      if (s.title.toLowerCase().contains(q) || s.summary.toLowerCase().contains(q)) {
-        return true;
-      }
-      return s.turns.any(
-        (t) =>
-            t.enText.toLowerCase().contains(q) ||
-            t.jpText.toLowerCase().contains(q) ||
-            t.speaker.toLowerCase().contains(q),
-      );
-    }).toList(growable: false);
+    return all
+        .where((s) {
+          if (s.title.toLowerCase().contains(q) ||
+              s.summary.toLowerCase().contains(q)) {
+            return true;
+          }
+          return s.turns.any(
+            (t) =>
+                t.enText.toLowerCase().contains(q) ||
+                t.jpText.toLowerCase().contains(q) ||
+                t.speaker.toLowerCase().contains(q),
+          );
+        })
+        .toList(growable: false);
   }
 
   @override
@@ -73,7 +78,8 @@ class _SessionsScreenState extends ConsumerState<SessionsScreen> {
                     decoration: const InputDecoration(
                       isDense: true,
                       prefixIcon: Icon(Icons.search_rounded, size: 18),
-                      hintText: 'Search transcripts (Japanese, English, speakers, summary)...',
+                      hintText:
+                          'Search transcripts (Japanese, English, speakers, summary)...',
                     ),
                     onChanged: (v) => setState(() => _searchQuery = v),
                   ),
@@ -107,50 +113,51 @@ class _SessionsScreenState extends ConsumerState<SessionsScreen> {
               ),
             )
           : wide
-              ? Row(
-                  children: [
-                    SizedBox(
-                      width: 310,
-                      child: _SessionList(
-                        sessions: sessions,
-                        selectedId: selected?.id,
-                        onSelect: (id) => setState(() => _selectedId = id),
-                        onDelete: (id) {
-                          unawaited(ref.read(sessionsProvider.notifier).deleteSession(id));
-                        },
-                      ),
-                    ),
-                    VerticalDivider(width: 1, color: washi.hairline),
-                    Expanded(
-                      child: selected == null
-                          ? const SizedBox.shrink()
-                          : _SessionDetail(
-                              session: selected,
-                              onCopy: _copyText,
-                            ),
-                    ),
-                  ],
-                )
-              : _SessionList(
-                  sessions: sessions,
-                  selectedId: null,
-                  onSelect: (id) {
-                    final match = sessions.firstWhere((s) => s.id == id);
-                    unawaited(
-                      Navigator.of(context).push(
-                        MaterialPageRoute<void>(
-                          builder: (_) => Scaffold(
-                            appBar: AppBar(title: Text(match.title)),
-                            body: _SessionDetail(session: match, onCopy: _copyText),
-                          ),
-                        ),
-                      ),
-                    );
-                  },
-                  onDelete: (id) {
-                    unawaited(ref.read(sessionsProvider.notifier).deleteSession(id));
-                  },
+          ? Row(
+              children: [
+                SizedBox(
+                  width: 310,
+                  child: _SessionList(
+                    sessions: sessions,
+                    selectedId: selected?.id,
+                    onSelect: (id) => setState(() => _selectedId = id),
+                    onDelete: (id) {
+                      unawaited(
+                        ref.read(sessionsProvider.notifier).deleteSession(id),
+                      );
+                    },
+                  ),
                 ),
+                VerticalDivider(width: 1, color: washi.hairline),
+                Expanded(
+                  child: selected == null
+                      ? const SizedBox.shrink()
+                      : _SessionDetail(session: selected, onCopy: _copyText),
+                ),
+              ],
+            )
+          : _SessionList(
+              sessions: sessions,
+              selectedId: null,
+              onSelect: (id) {
+                final match = sessions.firstWhere((s) => s.id == id);
+                unawaited(
+                  Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => Scaffold(
+                        appBar: AppBar(title: Text(match.title)),
+                        body: _SessionDetail(session: match, onCopy: _copyText),
+                      ),
+                    ),
+                  ),
+                );
+              },
+              onDelete: (id) {
+                unawaited(
+                  ref.read(sessionsProvider.notifier).deleteSession(id),
+                );
+              },
+            ),
     );
   }
 }
@@ -203,14 +210,15 @@ class _SessionList extends StatelessWidget {
                       children: [
                         Text(
                           s.title,
-                          style: Theme.of(context).textTheme.bodyLarge?.copyWith(
+                          style: Theme.of(context).textTheme.bodyLarge
+                              ?.copyWith(
                                 fontSize: 14.5,
                                 fontWeight: FontWeight.w600,
                               ),
                         ),
                         const SizedBox(height: 3),
                         Text(
-                          '${s.turns.length} turns  ·  ${s.speakerCount} speakers${s.isEnhanced ? '  ·  Enhanced' : ''}',
+                          '${s.turns.length} turns  ?  ${s.speakerCount} speakers${s.isEnhanced ? '  ?  Enhanced' : ''}',
                           style: Theme.of(context).textTheme.labelSmall,
                         ),
                       ],
@@ -218,7 +226,11 @@ class _SessionList extends StatelessWidget {
                   ),
                   IconButton(
                     tooltip: 'Delete session',
-                    icon: Icon(Icons.delete_outline_rounded, size: 18, color: washi.inkMuted),
+                    icon: Icon(
+                      Icons.delete_outline_rounded,
+                      size: 18,
+                      color: washi.inkMuted,
+                    ),
                     onPressed: () => onDelete(s.id),
                   ),
                 ],
@@ -232,10 +244,7 @@ class _SessionList extends StatelessWidget {
 }
 
 class _SessionDetail extends StatelessWidget {
-  const _SessionDetail({
-    required this.session,
-    required this.onCopy,
-  });
+  const _SessionDetail({required this.session, required this.onCopy});
 
   final MeetingSession session;
   final Future<void> Function(String label, String content) onCopy;
@@ -249,7 +258,10 @@ class _SessionDetail extends StatelessWidget {
         child: ListView(
           padding: const EdgeInsetsDirectional.all(24),
           children: [
-            Text(session.title, style: Theme.of(context).textTheme.headlineMedium),
+            Text(
+              session.title,
+              style: Theme.of(context).textTheme.headlineMedium,
+            ),
             const SizedBox(height: 12),
             Wrap(
               spacing: 8,
@@ -274,7 +286,10 @@ class _SessionDetail extends StatelessWidget {
                 OutlinedButton(
                   onPressed: () {
                     unawaited(
-                      onCopy('English Text', TranscriptFormatter.toEnglishText(session.turns)),
+                      onCopy(
+                        'English Text',
+                        TranscriptFormatter.toEnglishText(session.turns),
+                      ),
                     );
                   },
                   child: const Text('Copy EN'),
@@ -282,7 +297,10 @@ class _SessionDetail extends StatelessWidget {
                 OutlinedButton(
                   onPressed: () {
                     unawaited(
-                      onCopy('Japanese Text', TranscriptFormatter.toJapaneseText(session.turns)),
+                      onCopy(
+                        'Japanese Text',
+                        TranscriptFormatter.toJapaneseText(session.turns),
+                      ),
                     );
                   },
                   child: const Text('Copy JP'),
@@ -290,7 +308,13 @@ class _SessionDetail extends StatelessWidget {
                 OutlinedButton(
                   onPressed: () {
                     unawaited(
-                      onCopy('English SRT', TranscriptFormatter.toSrt(session.turns, japanese: false)),
+                      onCopy(
+                        'English SRT',
+                        TranscriptFormatter.toSrt(
+                          session.turns,
+                          japanese: false,
+                        ),
+                      ),
                     );
                   },
                   child: const Text('Copy SRT'),
@@ -308,16 +332,16 @@ class _SessionDetail extends StatelessWidget {
                       Text(
                         'SUMMARY',
                         style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                              color: washi.vermilion,
-                              fontWeight: FontWeight.w700,
-                            ),
+                          color: washi.vermilion,
+                          fontWeight: FontWeight.w700,
+                        ),
                       ),
                       const SizedBox(height: 8),
                       SelectableText(
                         session.summary,
                         style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                              color: washi.inkPrimary,
-                            ),
+                          color: washi.inkPrimary,
+                        ),
                       ),
                     ],
                   ),

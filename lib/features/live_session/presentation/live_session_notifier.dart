@@ -309,6 +309,7 @@ class LiveSessionNotifier extends Notifier<LiveSessionState> {
               settings: settings,
               knownSpeakers: List<String>.unmodifiable(_knownSpeakers),
               recentContext: List<String>.unmodifiable(_recentContext),
+              detectedSpeaker: chunk.detectedSpeaker,
             );
         if (!ref.mounted) return;
 

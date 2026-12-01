@@ -81,6 +81,7 @@ class _FakeTranslator implements TranslatorService {
     required AppSettings settings,
     required List<String> knownSpeakers,
     required List<String> recentContext,
+    String? detectedSpeaker,
   }) async {
     if (responses.isEmpty) return const Ok([]);
     return responses.removeAt(0);

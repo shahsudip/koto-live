@@ -23,6 +23,7 @@ abstract interface class TranslatorService {
     required AppSettings settings,
     required List<String> knownSpeakers,
     required List<String> recentContext,
+    String? detectedSpeaker,
   });
 
   Future<Result<String, TranslationFailure>> summarizeConversation({
@@ -83,7 +84,10 @@ class GeminiTranslatorService implements TranslatorService {
         final decoded = jsonDecode(response.body);
         if (decoded is! Map<String, dynamic>) {
           return const Err(
-            TranslationFailure(code: 'bad_json', message: 'Unexpected API response format.'),
+            TranslationFailure(
+              code: 'bad_json',
+              message: 'Unexpected API response format.',
+            ),
           );
         }
 
@@ -119,7 +123,10 @@ class GeminiTranslatorService implements TranslatorService {
       }
     }
     return const Err(
-      TranslationFailure(code: 'network', message: 'Request failed after retry.'),
+      TranslationFailure(
+        code: 'network',
+        message: 'Request failed after retry.',
+      ),
     );
   }
 
@@ -215,12 +222,13 @@ class GeminiTranslatorService implements TranslatorService {
     required AppSettings settings,
     required List<String> knownSpeakers,
     required List<String> recentContext,
+    String? detectedSpeaker,
   }) async {
-    // High-Accuracy 2-Step Pipeline (Whisper-inspired):
+    // High-Accuracy 2-Step Pipeline (Whisper-inspired + WeSpeaker Voiceprints):
     // Step 1: Dedicated speech-to-text (`gemini-3.5-transcribe`) captures verbatim speech
     //         (including regional dialects like Kansai-ben over drama BGM).
-    // Step 2: Contextual LLM translates verified transcript to natural target language
-    //         using recent conversation context & glossary (zero audio hallucination).
+    // Step 2: Audio-grounded contextual LLM translates verified transcript to natural target
+    //         language while honoring the local WeSpeaker voiceprint (`Speaker 1..10+`).
     if (settings.highAccuracyMode && settings.useVertexAi) {
       final twoStep = await _translateTwoStep(
         wavBytes: wavBytes,
@@ -229,6 +237,7 @@ class GeminiTranslatorService implements TranslatorService {
         settings: settings,
         knownSpeakers: knownSpeakers,
         recentContext: recentContext,
+        detectedSpeaker: detectedSpeaker,
       );
       if (twoStep != null) return twoStep;
     }
@@ -239,16 +248,19 @@ class GeminiTranslatorService implements TranslatorService {
       endSec: endSec,
       settings: settings,
       knownSpeakers: knownSpeakers,
+      detectedSpeaker: detectedSpeaker,
     );
   }
 
-  Future<Result<List<ConversationTurn>, TranslationFailure>?> _translateTwoStep({
+  Future<Result<List<ConversationTurn>, TranslationFailure>?>
+  _translateTwoStep({
     required Uint8List wavBytes,
     required double startSec,
     required double endSec,
     required AppSettings settings,
     required List<String> knownSpeakers,
     required List<String> recentContext,
+    String? detectedSpeaker,
   }) async {
     final srcLang = settings.sourceLanguage;
     final langHint = srcLang == 'Auto-Detect'
@@ -267,7 +279,8 @@ class GeminiTranslatorService implements TranslatorService {
               'role': 'user',
               'parts': [
                 {
-                  'text': 'Transcribe ONLY the spoken human words in $langHint verbatim. '
+                  'text':
+                      'Transcribe ONLY the spoken human words in $langHint verbatim. '
                       'Include speech even over background music. If there is no speech, output empty text.',
                 },
                 {
@@ -303,15 +316,21 @@ class GeminiTranslatorService implements TranslatorService {
 
     if (verbatim == null || verbatim.isEmpty) return const Ok([]);
 
-    // Step 2: Context-aware natural translation (text-only -> zero audio hallucination)
+    // Step 2: Audio-grounded, voiceprint-aware natural translation
     final dstLang = settings.targetLanguage;
     final glossary = settings.glossary.trim();
+    final voiceRule = detectedSpeaker != null
+        ? 'Local acoustic voiceprint identified the primary voice in this clip as "$detectedSpeaker". '
+            'Label the primary speaker as "$detectedSpeaker". Only split into a second speaker turn if you clearly hear a second distinct voice speaking inside this exact audio clip.'
+        : 'Listen to the attached audio clip to identify distinct voices as "Speaker 1", "Speaker 2", "Speaker 3", etc., splitting into separate turns if multiple voices speak.';
+
     final sysPrompt = StringBuffer()
       ..writeln('You are an expert literary & technical translator ($srcLang -> $dstLang).')
-      ..writeln('You receive a verified verbatim transcript of one audio segment.')
-      ..writeln('1. Keep the original text intact in "jp" (splitting by speaker only if clearly a dialogue exchange).')
+      ..writeln('You receive BOTH a verified verbatim transcript AND the original audio clip.')
+      ..writeln(voiceRule)
+      ..writeln('1. Keep the verified original text faithfully in "jp" (splitting by speaker if multiple voices speak in the clip).')
       ..writeln('2. Translate into natural, idiomatic $dstLang in "en", preserving regional dialect tone (e.g. Kansai-ben) and nuance.')
-      ..writeln('3. Return ONLY valid JSON: {"has_speech": true, "turns": [{"speaker": "Speaker 1", "jp": "...", "en": "..."}]}.');
+      ..writeln('3. Return ONLY valid JSON: {"has_speech": true, "turns": [{"speaker": "${detectedSpeaker ?? 'Speaker 1'}", "jp": "...", "en": "..."}]}.');
     if (glossary.isNotEmpty) {
       sysPrompt
         ..writeln()
@@ -321,14 +340,14 @@ class GeminiTranslatorService implements TranslatorService {
 
     final userPrompt = StringBuffer();
     if (knownSpeakers.isNotEmpty) {
-      userPrompt.writeln('Known speakers: ${knownSpeakers.join(', ')}.');
+      userPrompt.writeln('Known speakers so far: ${knownSpeakers.join(', ')}.');
     }
     if (recentContext.isNotEmpty) {
       userPrompt
         ..writeln('Previous lines (context only, do NOT repeat):')
         ..writeln(recentContext.join('\n'));
     }
-    userPrompt.writeln('Verbatim transcript to translate:\n$verbatim');
+    userPrompt.writeln('Verified verbatim transcript to align with the attached audio and translate:\n$verbatim');
 
     final transRes = await _postGenerateContent(
       settings: settings,
@@ -343,6 +362,12 @@ class GeminiTranslatorService implements TranslatorService {
             'role': 'user',
             'parts': [
               {'text': userPrompt.toString()},
+              {
+                'inlineData': {
+                  'mimeType': 'audio/wav',
+                  'data': base64Encode(wavBytes),
+                },
+              },
             ],
           },
         ],
@@ -356,19 +381,26 @@ class GeminiTranslatorService implements TranslatorService {
     return switch (transRes) {
       Err(:final failure) => Err(failure),
       Ok(:final value) => Ok(
-          parseTurnsJson(value, startSec: startSec, endSec: endSec)
+          parseTurnsJson(
+            value,
+            startSec: startSec,
+            endSec: endSec,
+            defaultSpeaker: detectedSpeaker ?? 'Speaker 1',
+          )
               .where((t) => !HallucinationGuard.isRepetitiveHallucination(t.enText))
               .toList(growable: false),
         ),
     };
   }
 
-  Future<Result<List<ConversationTurn>, TranslationFailure>> _translateSingleStep({
+  Future<Result<List<ConversationTurn>, TranslationFailure>>
+  _translateSingleStep({
     required Uint8List wavBytes,
     required double startSec,
     required double endSec,
     required AppSettings settings,
     required List<String> knownSpeakers,
+    String? detectedSpeaker,
   }) async {
     final glossary = settings.glossary.trim();
     final srcLang = settings.sourceLanguage;
@@ -499,6 +531,7 @@ class GeminiTranslatorService implements TranslatorService {
     String raw, {
     required double startSec,
     required double endSec,
+    String defaultSpeaker = 'Speaker 1',
   }) {
     final trimmed = raw
         .trim()
@@ -530,10 +563,10 @@ class GeminiTranslatorService implements TranslatorService {
       final jp = (item['jp'] as String? ?? '').trim();
       final en = (item['en'] as String? ?? '').trim();
       if (jp.isEmpty && en.isEmpty) continue;
-      final speaker = (item['speaker'] as String? ?? 'Speaker 1').trim();
+      final speaker = (item['speaker'] as String? ?? defaultSpeaker).trim();
       out.add(
         ConversationTurn(
-          speaker: speaker.isEmpty ? 'Speaker 1' : speaker,
+          speaker: speaker.isEmpty ? defaultSpeaker : speaker,
           startSec: startSec,
           endSec: endSec,
           jpText: jp,

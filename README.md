@@ -1,12 +1,12 @@
-# Koto Live — Multi-Language Live Conversation Studio (`v1.4.0`)
+# Koto Live — Multi-Language Live Conversation Studio (`v1.5.0`)
 
-A calm, Washi-paper editorial live conversation translator for **Windows Desktop**, **Android**, and **Web / iPhone (PWA)** powered by **Vertex AI / Gemini** (`gemini-3.5-transcribe` + `gemini-3.5-flash-lite`) + local **Silero VAD (ONNX)**.
+A calm, Washi-paper editorial live conversation translator for **Windows Desktop**, **Android**, and **Web / iPhone (PWA)** powered by **Vertex AI / Gemini** (`gemini-3.5-transcribe` + `gemini-3.5-flash-lite`) + local **Silero VAD (ONNX)** + local **WeSpeaker Voiceprints**.
 
 Captures live audio directly from **Zoom, Microsoft Teams, Google Meet, YouTube, Netflix, VLC Movies, and Microphones** via native Windows WASAPI System Audio Loopback — no bots, no virtual cables, no plugins.
 
 ---
 
-## Direct Downloads — Always Latest (`v1.4.0`)
+## Direct Downloads — Always Latest (`v1.5.0`)
 
 No Git clone or GitHub login needed — links always point to the newest release ([All Releases](https://github.com/shahsudip/koto-live-releases/releases/latest)):
 
@@ -19,9 +19,8 @@ No Git clone or GitHub login needed — links always point to the newest release
 
 ---
 
-## What's New in `v1.4.0` (High-Accuracy Edition)
-- **2-Step Dedicated ASR + Translation Engine**: Separates hearing (`gemini-3.5-transcribe`, handles Japanese regional dialects like Kansai-ben cleanly) from context-aware English translation (`gemini-3.5-flash-lite`).
-- **Whisper-Inspired Hallucination Guard + Temperature Fallback**: Detects repetitive decode loops and retries at higher temperature automatically (just like OpenAI Whisper's `decode_with_fallback`).
-- **Original Audio Recording + Background Studio Enhancement**: Saves `original_audio.wav`, `.txt`, and `.srt` into `Documents/KotoLive/Sessions/`, then runs a 25s overlapping full-recording enhancement pass on Stop (zero VAD skipping) and marks sessions **`Enhanced`**.
-- **Full-Text Search in Saved Sessions**: Instantly search across Japanese text, English text, speakers, and summaries.
-- **Local Neural Silero VAD (ONNX)** + **Transparent Draggable Mini-Caption Overlay** + **15+ Languages**.
+## What's New in `v1.5.0` (Multi-Speaker Voiceprints Edition)
+- **Local Neural WeSpeaker Voiceprints (ONNX)**: Extracts a mathematical vocal fingerprint for every speaker locally on CPU (~15 ms, auto-cached once on first launch) so `Speaker 1`, `Speaker 2`, `Speaker 3`, `Speaker 4`, ... are remembered accurately across the entire drama or meeting even when speakers leave and return.
+- **Audio-Grounded 2-Step High-Accuracy Engine**: Combines `gemini-3.5-transcribe` verbatim dialect hearing with audio-grounded, voiceprint-guided translation.
+- **Whisper-Inspired Hallucination Guard + Background Studio Enhancement**: Saves `original_audio.wav`, `.txt`, and `.srt` into `Documents/KotoLive/Sessions/` and enhances the full recording on Stop.
+- **Full-Text Search in Saved Sessions** + **Local Silero VAD** + **Transparent Draggable Mini-Caption Overlay** + **15+ Languages**.

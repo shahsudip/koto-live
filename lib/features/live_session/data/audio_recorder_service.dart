@@ -19,11 +19,15 @@ class CapturedAudioChunk {
     required this.startSec,
     required this.endSec,
     required this.wavBytes,
+    this.detectedSpeaker,
   });
 
   final double startSec;
   final double endSec;
   final Uint8List wavBytes;
+
+  /// Optional speaker label identified locally via WeSpeaker voiceprint (`Speaker 1`, `Speaker 2`, ...).
+  final String? detectedSpeaker;
 }
 
 /// Selectable input audio device metadata.
