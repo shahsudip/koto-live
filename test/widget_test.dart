@@ -86,10 +86,10 @@ void main() {
     });
 
     test('AppVersion.isNewer compares semantic versions accurately', () {
-      expect(AppVersion.isNewer('v1.3.0'), isTrue);
+      expect(AppVersion.isNewer('v1.4.0'), isTrue);
       expect(AppVersion.isNewer('v2.0.0', localVersion: '1.9.9'), isTrue);
-      expect(AppVersion.isNewer('v1.2.0'), isFalse);
-      expect(AppVersion.isNewer('v1.1.9'), isFalse);
+      expect(AppVersion.isNewer('v1.3.0'), isFalse);
+      expect(AppVersion.isNewer('v1.2.9'), isFalse);
     });
 
     test('PcmVadChunker catches soft quiet speech and boosts gain without triggering on silence', () {

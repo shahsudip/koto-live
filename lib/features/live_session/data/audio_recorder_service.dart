@@ -5,6 +5,8 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:koto_live/core/result/result.dart';
+import 'package:koto_live/features/live_session/data/silero_vad_engine_web.dart'
+    if (dart.library.io) 'package:koto_live/features/live_session/data/silero_vad_engine_io.dart';
 import 'package:record/record.dart';
 
 /// Special device ID representing native Windows WASAPI System Audio Loopback.
@@ -90,7 +92,8 @@ class PcmVadChunker {
     final rms = math.sqrt(sumSq / sampleCount);
     final normalizedLevel = (rms * 14.0).clamp(0.0, 1.0);
     final adaptiveThreshold = math.max(rmsThreshold, _noiseFloor * 2.2);
-    final isVoiced = rms >= adaptiveThreshold || localPeak >= (minPeakThreshold * 1.4);
+    final isVoiced =
+        rms >= adaptiveThreshold || localPeak >= (minPeakThreshold * 1.4);
     final durationSec = sampleCount / sampleRate;
 
     if (!_inSpeech) {
@@ -151,7 +154,9 @@ class PcmVadChunker {
     _inSpeech = false;
 
     final durationSec = (pcm.length / 2) / sampleRate;
-    if (durationSec < minSpeechSec || voicedSec < 0.25 || peak < minPeakThreshold) {
+    if (durationSec < minSpeechSec ||
+        voicedSec < 0.25 ||
+        peak < minPeakThreshold) {
       return null;
     }
 
@@ -180,7 +185,10 @@ class PcmVadChunker {
     final out = Uint8List(pcm16Mono.length);
     final dst = ByteData.sublistView(out);
     for (var i = 0; i < sampleCount; i++) {
-      final s = (src.getInt16(i * 2, Endian.little) * gain).round().clamp(-32768, 32767);
+      final s = (src.getInt16(i * 2, Endian.little) * gain).round().clamp(
+        -32768,
+        32767,
+      );
       dst.setInt16(i * 2, s, Endian.little);
     }
     return out;
@@ -215,8 +223,12 @@ class PcmVadChunker {
 /// - Windows: native WASAPI System Audio Loopback (Zoom/Teams/Meet/YouTube/Movies) + Microphones.
 /// - Web & Android: `package:record` PCM16 stream.
 class RecordAudioCaptureService implements AudioCaptureService {
-  static const _loopbackCtrl = MethodChannel('dev.sudip.koto_live/loopback_ctrl');
-  static const _loopbackStream = EventChannel('dev.sudip.koto_live/loopback_stream');
+  static const _loopbackCtrl = MethodChannel(
+    'dev.sudip.koto_live/loopback_ctrl',
+  );
+  static const _loopbackStream = EventChannel(
+    'dev.sudip.koto_live/loopback_stream',
+  );
 
   final AudioRecorder _recorder = AudioRecorder();
   final StreamController<CapturedAudioChunk> _chunkCtrl =
@@ -227,6 +239,7 @@ class RecordAudioCaptureService implements AudioCaptureService {
   StreamSubscription<Uint8List>? _pcmSub;
   StreamSubscription<dynamic>? _loopbackSub;
   PcmVadChunker _vad = PcmVadChunker();
+  SileroVadEngine? _sileroVad;
   Stopwatch? _stopwatch;
   bool _paused = false;
   bool _usingLoopback = false;
@@ -254,7 +267,9 @@ class RecordAudioCaptureService implements AudioCaptureService {
     try {
       final devices = await _recorder.listInputDevices();
       options.addAll(
-        devices.map((d) => AudioInputOption(id: d.id, label: 'Mic: ${d.label}')),
+        devices.map(
+          (d) => AudioInputOption(id: d.id, label: 'Mic: ${d.label}'),
+        ),
       );
     } on Exception {
       // Ignore mic enumeration failures when only loopback is available.
@@ -267,6 +282,13 @@ class RecordAudioCaptureService implements AudioCaptureService {
       _levelCtrl.add(0);
       return;
     }
+    final silero = _sileroVad;
+    if (silero != null) {
+      final (level, chunks) = silero.feedPcm16(pcmBytes);
+      _levelCtrl.add(level);
+      chunks.forEach(_chunkCtrl.add);
+      return;
+    }
     final nowSec = (_stopwatch?.elapsedMilliseconds ?? 0) / 1000.0;
     final (level, chunk) = _vad.feedPcm16(pcmBytes, nowSec);
     _levelCtrl.add(level);
@@ -277,8 +299,14 @@ class RecordAudioCaptureService implements AudioCaptureService {
 
   @override
   Future<Result<void, AudioCaptureFailure>> start({String? deviceId}) async {
-    final wantLoopback = _supportsWindowsLoopback &&
-        (deviceId == null || deviceId.isEmpty || deviceId == systemLoopbackDeviceId);
+    final wantLoopback =
+        _supportsWindowsLoopback &&
+        (deviceId == null ||
+            deviceId.isEmpty ||
+            deviceId == systemLoopbackDeviceId);
+
+    _sileroVad?.dispose();
+    _sileroVad = await SileroVadEngine.tryCreate();
 
     if (wantLoopback) {
       try {
@@ -316,7 +344,8 @@ class RecordAudioCaptureService implements AudioCaptureService {
         return const Err(
           AudioCaptureFailure(
             code: 'permission_denied',
-            message: 'Microphone permission was denied. Allow audio access and try again.',
+            message:
+                'Microphone permission was denied. Allow audio access and try again.',
           ),
         );
       }
@@ -383,9 +412,16 @@ class RecordAudioCaptureService implements AudioCaptureService {
     }
     await _pcmSub?.cancel();
     _pcmSub = null;
-    final nowSec = (_stopwatch?.elapsedMilliseconds ?? 0) / 1000.0;
-    final tail = _vad.flush(nowSec);
-    if (tail != null) _chunkCtrl.add(tail);
+    final silero = _sileroVad;
+    if (silero != null) {
+      silero.flush().forEach(_chunkCtrl.add);
+      silero.dispose();
+      _sileroVad = null;
+    } else {
+      final nowSec = (_stopwatch?.elapsedMilliseconds ?? 0) / 1000.0;
+      final tail = _vad.flush(nowSec);
+      if (tail != null) _chunkCtrl.add(tail);
+    }
     _stopwatch?.stop();
     _stopwatch = null;
     _levelCtrl.add(0);
