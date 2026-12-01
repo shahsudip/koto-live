@@ -11,937 +11,687 @@ import 'package:koto_live/features/settings/domain/api_key_inspector.dart';
 import 'package:koto_live/features/settings/domain/app_settings.dart';
 import 'package:koto_live/features/settings/presentation/settings_notifier.dart';
 
-/// Editorial Settings screen with grouped cards, language controls, live API key diagnostics,
-/// Washi theme selector, haptic feedback toggle, and version updates.
-class SettingsScreen extends ConsumerStatefulWidget {
+/// Compact native grouped Settings screen (iOS/Android style, zero long text walls).
+class SettingsScreen extends ConsumerWidget {
   const SettingsScreen({super.key});
 
   @override
-  ConsumerState<SettingsScreen> createState() => _SettingsScreenState();
-}
-
-class _SettingsScreenState extends ConsumerState<SettingsScreen> {
-  late final TextEditingController _apiKeyCtrl;
-  late final TextEditingController _glossaryCtrl;
-  late bool _useVertexAi;
-  late String _model;
-  late ApiKeyInspection _inspection;
-  bool _obscureKey = true;
-
-  @override
-  void initState() {
-    super.initState();
-    final current = ref.read(settingsProvider).settings;
-    _apiKeyCtrl = TextEditingController(text: current.apiKey);
-    _glossaryCtrl = TextEditingController(text: current.glossary);
-    _useVertexAi = current.useVertexAi;
-    _model = AppSettings.supportedModels.contains(current.model)
-        ? current.model
-        : AppSettings.supportedModels.first;
-    _inspection = ApiKeyInspector.inspect(current.apiKey);
-  }
-
-  @override
-  void dispose() {
-    _apiKeyCtrl.dispose();
-    _glossaryCtrl.dispose();
-    super.dispose();
-  }
-
-  void _onKeyChanged(String value) {
-    final inspected = ApiKeyInspector.inspect(value);
-    setState(() {
-      _inspection = inspected;
-      if (inspected.suggestedUseVertexAi != null) {
-        _useVertexAi = inspected.suggestedUseVertexAi!;
-      }
-    });
-  }
-
-  Future<void> _pasteApiKey() async {
-    final data = await Clipboard.getData(Clipboard.kTextPlain);
-    final pasted = data?.text?.trim();
-    if (!mounted || pasted == null || pasted.isEmpty) return;
-    _apiKeyCtrl.text = pasted;
-    _onKeyChanged(pasted);
-  }
-
-  AppSettings _draftSettings() {
-    final inspected = ApiKeyInspector.inspect(_apiKeyCtrl.text);
-    if (inspected.wasCleaned && inspected.cleanedKey != _apiKeyCtrl.text) {
-      _apiKeyCtrl.text = inspected.cleanedKey;
-    }
-    final current = ref.read(settingsProvider).settings;
-    return current.copyWith(
-      apiKey: inspected.cleanedKey,
-      useVertexAi: inspected.suggestedUseVertexAi ?? _useVertexAi,
-      model: _model,
-      glossary: _glossaryCtrl.text,
-    );
-  }
-
-  Future<void> _save() async {
-    final messenger = ScaffoldMessenger.of(context);
-    final hapticsEnabled = ref.read(settingsProvider).settings.hapticsEnabled;
-    context.washiHaptics.fire(
-      context.washiHaptics.success,
-      enabled: hapticsEnabled,
-    );
-    await ref.read(settingsProvider.notifier).updateSettings(_draftSettings());
-    if (!mounted) return;
-    messenger
-      ..hideCurrentSnackBar()
-      ..showSnackBar(const SnackBar(content: Text('Settings saved.')));
-  }
-
-  int get _glossaryTermCount => _glossaryCtrl.text
-      .split('\n')
-      .where((line) => line.trim().isNotEmpty)
-      .length;
-
-  @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final state = ref.watch(settingsProvider);
     final settings = state.settings;
+    final perm = ref.watch(appPermissionProvider);
+    final update = ref.watch(appUpdateProvider);
     final washi = context.washi;
+    final notifier = ref.read(settingsProvider.notifier);
+
+    final glossaryCount = settings.glossary
+        .split('\n')
+        .where((line) => line.trim().isNotEmpty)
+        .length;
+    final activeModel = AppSettings.supportedModels.contains(settings.model)
+        ? settings.model
+        : AppSettings.supportedModels.first;
 
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Settings'),
-        actions: [
-          Padding(
-            padding: const EdgeInsetsDirectional.only(end: 12),
-            child: TextButton.icon(
-              onPressed: _save,
-              icon: const Icon(Icons.check_rounded, size: 18),
-              label: const Text('Save'),
-            ),
-          ),
-        ],
-        bottom: PreferredSize(
-          preferredSize: const Size.fromHeight(1),
-          child: Divider(height: 1, color: washi.hairline),
-        ),
-      ),
+      backgroundColor: washi.paper,
+      appBar: AppBar(title: const Text('Settings'), centerTitle: false),
       body: Center(
         child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 680),
+          constraints: const BoxConstraints(maxWidth: 640),
           child: ListView(
-            padding: const EdgeInsetsDirectional.fromSTEB(20, 20, 20, 36),
+            padding: const EdgeInsetsDirectional.fromSTEB(16, 12, 16, 28),
             children: [
-              // 1. Languages Section
-              _SettingsSectionCard(
-                icon: Icons.translate_rounded,
-                title: 'Languages',
-                subtitle: 'Choose spoken input and live translation output.',
-                child: Column(
-                  children: [
-                    Row(
-                      children: [
-                        Expanded(
-                          child: DropdownButtonFormField<String>(
-                            initialValue: settings.sourceLanguage,
-                            isExpanded: true,
-                            decoration: const InputDecoration(
-                              labelText: 'Source',
-                              isDense: true,
-                            ),
-                            items: AppSettings.sourceLanguages
-                                .map(
-                                  (lang) => DropdownMenuItem(
-                                    value: lang,
-                                    child: Text(
-                                      lang,
-                                      overflow: TextOverflow.ellipsis,
-                                    ),
-                                  ),
-                                )
-                                .toList(growable: false),
-                            onChanged: (val) {
-                              if (val == null) return;
-                              unawaited(
-                                ref
-                                    .read(settingsProvider.notifier)
-                                    .setLanguages(
-                                      sourceLanguage: val,
-                                      targetLanguage: settings.targetLanguage,
-                                    ),
-                              );
-                            },
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        IconButton.outlined(
-                          tooltip: 'Swap languages',
-                          onPressed: settings.canSwapLanguages
-                              ? () {
-                                  context.washiHaptics.fire(
-                                    context.washiHaptics.select,
-                                    enabled: settings.hapticsEnabled,
-                                  );
-                                  unawaited(
-                                    ref
-                                        .read(settingsProvider.notifier)
-                                        .swapLanguages(),
-                                  );
-                                }
-                              : null,
-                          icon: const Icon(Icons.swap_horiz_rounded, size: 20),
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: DropdownButtonFormField<String>(
-                            initialValue: settings.targetLanguage,
-                            isExpanded: true,
-                            decoration: const InputDecoration(
-                              labelText: 'Target',
-                              isDense: true,
-                            ),
-                            items: AppSettings.targetLanguages
-                                .map(
-                                  (lang) => DropdownMenuItem(
-                                    value: lang,
-                                    child: Text(
-                                      lang,
-                                      overflow: TextOverflow.ellipsis,
-                                    ),
-                                  ),
-                                )
-                                .toList(growable: false),
-                            onChanged: (val) {
-                              if (val == null) return;
-                              unawaited(
-                                ref
-                                    .read(settingsProvider.notifier)
-                                    .setLanguages(
-                                      sourceLanguage: settings.sourceLanguage,
-                                      targetLanguage: val,
-                                    ),
-                              );
-                            },
-                          ),
-                        ),
-                      ],
+              const _SectionLabel('Translation Engine'),
+              _GroupedCard(
+                children: [
+                  _NavRow(
+                    icon: Icons.key_rounded,
+                    title: 'API Key',
+                    subtitle: settings.hasApiKey
+                        ? '${settings.maskedApiKey} (${settings.useVertexAi ? "Vertex AI" : "AI Studio"})'
+                        : 'Not configured',
+                    trailingBadge: settings.hasApiKey ? 'Ready' : 'Required',
+                    badgePositive: settings.hasApiKey,
+                    onTap: () => unawaited(_showApiKeyDialog(context, ref)),
+                  ),
+                  _Hairline(),
+                  _NavRow(
+                    icon: Icons.memory_rounded,
+                    title: 'Model',
+                    subtitle: activeModel,
+                    onTap: () =>
+                        unawaited(_showModelPicker(context, ref, activeModel)),
+                  ),
+                  _Hairline(),
+                  _NavRow(
+                    icon: Icons.translate_rounded,
+                    title: 'Languages',
+                    subtitle:
+                        '${settings.sourceLanguage} -> ${settings.targetLanguage}',
+                    onTap: () => unawaited(_showLanguageDialog(context, ref)),
+                  ),
+                  _Hairline(),
+                  SwitchListTile(
+                    secondary: Icon(
+                      Icons.subtitles_outlined,
+                      size: 20,
+                      color: washi.inkSecondary,
                     ),
-                    const SizedBox(height: 8),
-                    SwitchListTile(
-                      contentPadding: EdgeInsets.zero,
-                      title: const Text('Show Original Transcript'),
-                      subtitle: const Text(
-                        'Display the original spoken script beneath each translation.',
-                      ),
-                      value: settings.showJapanese,
-                      onChanged: (_) {
-                        unawaited(
-                          ref
-                              .read(settingsProvider.notifier)
-                              .toggleShowJapanese(),
-                        );
-                      },
-                    ),
-                  ],
-                ),
+                    title: const Text('Show Original Script'),
+                    value: settings.showJapanese,
+                    onChanged: (_) => unawaited(notifier.toggleShowJapanese()),
+                  ),
+                  _Hairline(),
+                  _NavRow(
+                    icon: Icons.book_outlined,
+                    title: 'Custom Glossary',
+                    subtitle: glossaryCount == 0
+                        ? 'None'
+                        : '$glossaryCount ${glossaryCount == 1 ? "term" : "terms"}',
+                    onTap: () => unawaited(_showGlossaryDialog(context, ref)),
+                  ),
+                ],
               ),
-              const SizedBox(height: 16),
-
-              // 2. Translation Engine Section
-              _SettingsSectionCard(
-                icon: Icons.bolt_rounded,
-                title: 'Translation Engine',
-                subtitle:
-                    r'100+ hours of live meetings & ~800k+ words per $10 in API credits -- identical across Mobile, Desktop, and Web.',
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    TextField(
-                      controller: _apiKeyCtrl,
-                      obscureText: _obscureKey,
-                      onChanged: _onKeyChanged,
-                      decoration: InputDecoration(
-                        labelText:
-                            'API Key (AIza... for AI Studio, AQ... for Vertex AI)',
-                        suffixIcon: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            IconButton(
-                              tooltip: 'Paste key from clipboard',
-                              onPressed: () => unawaited(_pasteApiKey()),
-                              icon: const Icon(
-                                Icons.content_paste_rounded,
-                                size: 19,
-                              ),
+              const SizedBox(height: 18),
+              const _SectionLabel('App & Device'),
+              _GroupedCard(
+                children: [
+                  Padding(
+                    padding: const EdgeInsetsDirectional.fromSTEB(
+                      16,
+                      12,
+                      16,
+                      12,
+                    ),
+                    child: Row(
+                      children: [
+                        Icon(
+                          Icons.contrast_rounded,
+                          size: 20,
+                          color: washi.inkSecondary,
+                        ),
+                        const SizedBox(width: 14),
+                        Text(
+                          'Theme',
+                          style: Theme.of(context).textTheme.bodyLarge,
+                        ),
+                        const Spacer(),
+                        SegmentedButton<ThemeMode>(
+                          showSelectedIcon: false,
+                          style: ButtonStyle(
+                            visualDensity: VisualDensity.compact,
+                            padding: WidgetStateProperty.all(
+                              const EdgeInsets.symmetric(horizontal: 10),
                             ),
-                            IconButton(
-                              tooltip: _obscureKey ? 'Show key' : 'Hide key',
-                              onPressed: () =>
-                                  setState(() => _obscureKey = !_obscureKey),
-                              icon: Icon(
-                                _obscureKey
-                                    ? Icons.visibility_outlined
-                                    : Icons.visibility_off_outlined,
-                                size: 20,
-                              ),
+                          ),
+                          segments: const [
+                            ButtonSegment(
+                              value: ThemeMode.system,
+                              label: Text('Auto'),
+                            ),
+                            ButtonSegment(
+                              value: ThemeMode.light,
+                              label: Text('Light'),
+                            ),
+                            ButtonSegment(
+                              value: ThemeMode.dark,
+                              label: Text('Dark'),
                             ),
                           ],
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-                    _ApiKeyDiagnosisCard(inspection: _inspection),
-                    const SizedBox(height: 10),
-                    SwitchListTile(
-                      contentPadding: EdgeInsets.zero,
-                      title: const Text('Use Vertex AI (Google Cloud Credits)'),
-                      subtitle: const Text(
-                        'Auto-selected for AQ... keys; turned off automatically for AIza... keys.',
-                      ),
-                      value: _useVertexAi,
-                      onChanged: (v) => setState(() => _useVertexAi = v),
-                    ),
-                    const SizedBox(height: 10),
-                    DropdownButtonFormField<String>(
-                      initialValue: _model,
-                      decoration: const InputDecoration(labelText: 'Model'),
-                      items: AppSettings.supportedModels
-                          .map(
-                            (m) => DropdownMenuItem(value: m, child: Text(m)),
-                          )
-                          .toList(growable: false),
-                      onChanged: (val) {
-                        if (val != null) setState(() => _model = val);
-                      },
-                    ),
-                    const SizedBox(height: 14),
-                    Wrap(
-                      spacing: 10,
-                      runSpacing: 10,
-                      children: [
-                        FilledButton.icon(
-                          onPressed: _save,
-                          icon: const Icon(Icons.check_rounded, size: 18),
-                          label: const Text('Save Settings'),
-                        ),
-                        OutlinedButton.icon(
-                          onPressed:
-                              (state.isTestingKey ||
-                                  !_inspection.canAttemptCall)
-                              ? null
-                              : () {
-                                  unawaited(
-                                    ref
-                                        .read(settingsProvider.notifier)
-                                        .testApiKey(_draftSettings()),
-                                  );
-                                },
-                          icon: state.isTestingKey
-                              ? const SizedBox(
-                                  width: 16,
-                                  height: 16,
-                                  child: CircularProgressIndicator(
-                                    strokeWidth: 2,
-                                  ),
-                                )
-                              : const Icon(Icons.bolt_rounded, size: 18),
-                          label: Text(
-                            state.isTestingKey
-                                ? 'Testing...'
-                                : 'Test Connection',
-                          ),
+                          selected: {settings.themeMode},
+                          onSelectionChanged: (sel) {
+                            unawaited(notifier.setThemeMode(sel.first));
+                          },
                         ),
                       ],
                     ),
-                    if (state.testFeedback != null) ...[
-                      const SizedBox(height: 12),
-                      _TestResultBanner(
-                        succeeded: state.testSucceeded ?? false,
-                        feedback: state.testFeedback!,
-                      ),
-                    ],
-                    const SizedBox(height: 10),
-                    Divider(color: washi.hairline),
-                    const SizedBox(height: 6),
-                    SwitchListTile(
-                      contentPadding: EdgeInsets.zero,
-                      title: const Text(
-                        'High-Accuracy 2-Step Engine & Studio Enhancement',
-                      ),
-                      subtitle: const Text(
-                        'Dedicated gemini-3.5-transcribe ASR + contextual translation + post-stop full-audio upgrade.',
-                      ),
-                      value: settings.highAccuracyMode,
-                      onChanged: (v) {
-                        unawaited(
-                          ref
-                              .read(settingsProvider.notifier)
-                              .updateSettings(
-                                settings.copyWith(highAccuracyMode: v),
-                              ),
-                        );
-                      },
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 16),
-
-              // 3. Domain Glossary Section
-              _SettingsSectionCard(
-                icon: Icons.menu_book_outlined,
-                title: 'Domain Glossary (Optional)',
-                subtitle:
-                    'One entry per line (Original = Translation) for engineering terms, product names, or character names.',
-                trailing: _glossaryTermCount > 0
-                    ? Container(
-                        padding: const EdgeInsetsDirectional.symmetric(
-                          horizontal: 8,
-                          vertical: 3,
-                        ),
-                        decoration: BoxDecoration(
-                          color: washi.paperSubtle,
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                        child: Text(
-                          '$_glossaryTermCount term${_glossaryTermCount == 1 ? '' : 's'}',
-                          style: Theme.of(context).textTheme.labelSmall
-                              ?.copyWith(
-                                color: washi.inkPrimary,
-                                fontWeight: FontWeight.w600,
-                              ),
-                        ),
-                      )
-                    : null,
-                child: TextField(
-                  controller: _glossaryCtrl,
-                  maxLines: 5,
-                  onChanged: (_) => setState(() {}),
-                  decoration: const InputDecoration(
-                    hintText:
-                        'kiban = PCB / circuit board\nrimokon = remote controller',
                   ),
-                ),
-              ),
-              const SizedBox(height: 16),
-
-              // 4. Appearance & Feedback Section
-              _SettingsSectionCard(
-                icon: Icons.palette_outlined,
-                title: 'Appearance & Feedback',
-                subtitle: 'Switch between warm Washi Paper and Sumi Dark ink.',
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    SizedBox(
-                      width: double.infinity,
-                      child: SegmentedButton<ThemeMode>(
-                        segments: const [
-                          ButtonSegment(
-                            value: ThemeMode.system,
-                            icon: Icon(
-                              Icons.brightness_auto_outlined,
-                              size: 16,
-                            ),
-                            label: Text('System'),
-                          ),
-                          ButtonSegment(
-                            value: ThemeMode.light,
-                            icon: Icon(Icons.wb_sunny_outlined, size: 16),
-                            label: Text('Washi Light'),
-                          ),
-                          ButtonSegment(
-                            value: ThemeMode.dark,
-                            icon: Icon(Icons.dark_mode_outlined, size: 16),
-                            label: Text('Sumi Dark'),
-                          ),
-                        ],
-                        selected: {settings.themeMode},
-                        onSelectionChanged: (selection) {
-                          context.washiHaptics.fire(
-                            context.washiHaptics.select,
-                            enabled: settings.hapticsEnabled,
-                          );
+                  _Hairline(),
+                  SwitchListTile(
+                    secondary: Icon(
+                      Icons.vibration_rounded,
+                      size: 20,
+                      color: washi.inkSecondary,
+                    ),
+                    title: const Text('Haptic Feedback'),
+                    value: settings.hapticsEnabled,
+                    onChanged: (val) =>
+                        unawaited(notifier.setHapticsEnabled(enabled: val)),
+                  ),
+                  if (perm.isMobileRuntime) ...[
+                    _Hairline(),
+                    _NavRow(
+                      icon: Icons.verified_user_outlined,
+                      title: 'Permissions',
+                      subtitle:
+                          'Mic: ${perm.microphoneGranted ? "Allowed" : "Denied"} ? Storage: ${perm.storageGranted ? "Allowed" : "Denied"}',
+                      trailingBadge: perm.allRequiredGranted ? 'OK' : 'Fix',
+                      badgePositive: perm.allRequiredGranted,
+                      onTap: () {
+                        if (perm.permanentlyDenied) {
                           unawaited(
                             ref
-                                .read(settingsProvider.notifier)
-                                .setThemeMode(selection.first),
+                                .read(appPermissionProvider.notifier)
+                                .openSystemSettings(),
                           );
-                        },
-                      ),
-                    ),
-                    const SizedBox(height: 10),
-                    SwitchListTile(
-                      contentPadding: EdgeInsets.zero,
-                      title: const Text('Haptic Feedback'),
-                      subtitle: const Text(
-                        'Subtle tactile confirmation when starting, stopping, or copying transcripts.',
-                      ),
-                      value: settings.hapticsEnabled,
-                      onChanged: (enabled) {
-                        unawaited(
-                          ref
-                              .read(settingsProvider.notifier)
-                              .setHapticsEnabled(enabled: enabled),
-                        );
+                        } else {
+                          unawaited(
+                            ref
+                                .read(appPermissionProvider.notifier)
+                                .requestAll(),
+                          );
+                        }
                       },
                     ),
                   ],
-                ),
+                ],
               ),
-              const SizedBox(height: 16),
-
-              // 4.5 Mobile Permissions Section
-              Consumer(
-                builder: (context, ref, _) {
-                  final perm = ref.watch(appPermissionProvider);
-                  if (!perm.isMobileRuntime) return const SizedBox.shrink();
-                  return Padding(
-                    padding: const EdgeInsetsDirectional.only(bottom: 16),
-                    child: _SettingsSectionCard(
-                      icon: Icons.verified_user_outlined,
-                      title: 'App Permissions',
-                      subtitle:
-                          'Microphone is required for live translation. Storage saves .wav recordings and exports.',
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Row(
-                            children: [
-                              Expanded(
-                                child: Text(
-                                  'Microphone: ${perm.microphoneGranted ? "Allowed" : "Not Allowed"}',
-                                  style: Theme.of(context).textTheme.bodyMedium,
-                                ),
-                              ),
-                              Expanded(
-                                child: Text(
-                                  'Storage: ${perm.storageGranted ? "Allowed" : "Not Allowed"}',
-                                  style: Theme.of(context).textTheme.bodyMedium,
-                                ),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 12),
-                          Wrap(
-                            spacing: 8,
-                            runSpacing: 8,
-                            children: [
-                              FilledButton.tonalIcon(
-                                onPressed: () {
-                                  unawaited(
-                                    ref
-                                        .read(appPermissionProvider.notifier)
-                                        .requestAll(),
-                                  );
-                                },
-                                icon: const Icon(Icons.mic_rounded, size: 18),
-                                label: const Text('Grant Permissions'),
-                              ),
-                              OutlinedButton.icon(
-                                onPressed: () {
-                                  unawaited(
-                                    ref
-                                        .read(appPermissionProvider.notifier)
-                                        .openSystemSettings(),
-                                  );
-                                },
-                                icon: const Icon(
-                                  Icons.settings_outlined,
-                                  size: 18,
-                                ),
-                                label: const Text('Open App Settings'),
-                              ),
-                            ],
-                          ),
-                        ],
-                      ),
+              const SizedBox(height: 18),
+              const _SectionLabel('About'),
+              _GroupedCard(
+                children: [
+                  ListTile(
+                    leading: Icon(
+                      Icons.info_outline_rounded,
+                      size: 20,
+                      color: washi.inkSecondary,
                     ),
-                  );
-                },
+                    title: const Text('Koto Live v${AppVersion.current}'),
+                    subtitle: update.availableUpdate != null
+                        ? Text(
+                            'Update ${update.availableUpdate!.version} ready',
+                            style: TextStyle(color: washi.vermilion),
+                          )
+                        : null,
+                    trailing: update.availableUpdate != null
+                        ? FilledButton(
+                            onPressed: update.isDownloading
+                                ? null
+                                : () => unawaited(
+                                    ref
+                                        .read(appUpdateProvider.notifier)
+                                        .installAvailableUpdate(),
+                                  ),
+                            child: Text(
+                              update.isDownloading ? 'Updating...' : 'Update',
+                            ),
+                          )
+                        : TextButton(
+                            onPressed: update.isChecking
+                                ? null
+                                : () => unawaited(
+                                    ref
+                                        .read(appUpdateProvider.notifier)
+                                        .checkForUpdates(),
+                                  ),
+                            child: Text(
+                              update.isChecking ? 'Checking...' : 'Check',
+                            ),
+                          ),
+                  ),
+                ],
               ),
-
-              // 5. About & Updates Section
-              const _AboutAndUpdatesSection(),
             ],
           ),
         ),
       ),
     );
   }
+
+  Future<void> _showApiKeyDialog(BuildContext context, WidgetRef ref) async {
+    final current = ref.read(settingsProvider).settings;
+    final ctrl = TextEditingController(text: current.apiKey);
+    var obscure = true;
+    var useVertex = current.useVertexAi;
+    var inspection = ApiKeyInspector.inspect(current.apiKey);
+    String? testMsg;
+    var testing = false;
+
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      backgroundColor: context.washi.paper,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setModalState) {
+          final washi = ctx.washi;
+          final bottomInset = MediaQuery.viewInsetsOf(ctx).bottom;
+
+          void onChanged(String raw) {
+            final next = ApiKeyInspector.inspect(raw);
+            setModalState(() {
+              inspection = next;
+              if (next.suggestedUseVertexAi != null) {
+                useVertex = next.suggestedUseVertexAi!;
+              }
+            });
+          }
+
+          return Padding(
+            padding: EdgeInsetsDirectional.fromSTEB(
+              20,
+              16,
+              20,
+              20 + bottomInset,
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'API Key',
+                  style: Theme.of(
+                    ctx,
+                  ).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w700),
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: ctrl,
+                  obscureText: obscure,
+                  onChanged: onChanged,
+                  decoration: InputDecoration(
+                    labelText: 'Vertex AI (AQ...) or Gemini (AIza...) Key',
+                    suffixIcon: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        IconButton(
+                          tooltip: 'Paste',
+                          icon: const Icon(Icons.content_paste_rounded),
+                          onPressed: () async {
+                            final data = await Clipboard.getData(
+                              Clipboard.kTextPlain,
+                            );
+                            final text = data?.text?.trim();
+                            if (text == null || text.isEmpty) return;
+                            ctrl.text = text;
+                            onChanged(text);
+                          },
+                        ),
+                        IconButton(
+                          tooltip: obscure ? 'Show' : 'Hide',
+                          icon: Icon(
+                            obscure
+                                ? Icons.visibility_outlined
+                                : Icons.visibility_off_outlined,
+                          ),
+                          onPressed: () =>
+                              setModalState(() => obscure = !obscure),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  inspection.headline,
+                  style: Theme.of(ctx).textTheme.bodySmall?.copyWith(
+                    color: inspection.severity == ApiKeySeverity.blocked
+                        ? washi.vermilion
+                        : washi.inkSecondary,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                if (testMsg != null) ...[
+                  const SizedBox(height: 6),
+                  Text(
+                    testMsg!,
+                    style: Theme.of(
+                      ctx,
+                    ).textTheme.bodySmall?.copyWith(color: washi.success),
+                  ),
+                ],
+                const SizedBox(height: 16),
+                Row(
+                  children: [
+                    OutlinedButton(
+                      onPressed: testing
+                          ? null
+                          : () async {
+                              setModalState(() {
+                                testing = true;
+                                testMsg = 'Testing connection...';
+                              });
+                              final candidate = current.copyWith(
+                                apiKey: inspection.cleanedKey,
+                                useVertexAi:
+                                    inspection.suggestedUseVertexAi ??
+                                    useVertex,
+                              );
+                              await ref
+                                  .read(settingsProvider.notifier)
+                                  .testApiKey(candidate);
+                              final res = ref.read(settingsProvider);
+                              setModalState(() {
+                                testing = false;
+                                testMsg = res.testFeedback ?? 'Done.';
+                              });
+                            },
+                      child: const Text('Test'),
+                    ),
+                    const Spacer(),
+                    TextButton(
+                      onPressed: () => Navigator.of(ctx).pop(),
+                      child: const Text('Cancel'),
+                    ),
+                    const SizedBox(width: 8),
+                    FilledButton(
+                      onPressed: () async {
+                        final updated = current.copyWith(
+                          apiKey: inspection.cleanedKey,
+                          useVertexAi:
+                              inspection.suggestedUseVertexAi ?? useVertex,
+                        );
+                        await ref
+                            .read(settingsProvider.notifier)
+                            .updateSettings(updated);
+                        if (ctx.mounted) Navigator.of(ctx).pop();
+                      },
+                      child: const Text('Save'),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          );
+        },
+      ),
+    );
+    ctrl.dispose();
+  }
+
+  Future<void> _showModelPicker(
+    BuildContext context,
+    WidgetRef ref,
+    String currentModel,
+  ) async {
+    final current = ref.read(settingsProvider).settings;
+    await showModalBottomSheet<void>(
+      context: context,
+      useSafeArea: true,
+      backgroundColor: context.washi.paper,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (ctx) => Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Padding(
+            padding: const EdgeInsetsDirectional.fromSTEB(20, 16, 20, 8),
+            child: Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: Text(
+                'Translation Model',
+                style: Theme.of(
+                  ctx,
+                ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
+              ),
+            ),
+          ),
+          for (final model in AppSettings.supportedModels)
+            ListTile(
+              title: Text(model),
+              trailing: model == currentModel
+                  ? Icon(Icons.check_rounded, color: ctx.washi.vermilion)
+                  : null,
+              onTap: () async {
+                await ref
+                    .read(settingsProvider.notifier)
+                    .updateSettings(current.copyWith(model: model));
+                if (ctx.mounted) Navigator.of(ctx).pop();
+              },
+            ),
+          const SizedBox(height: 12),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _showLanguageDialog(BuildContext context, WidgetRef ref) async {
+    final current = ref.read(settingsProvider).settings;
+    var src = current.sourceLanguage;
+    var tgt = current.targetLanguage;
+
+    await showModalBottomSheet<void>(
+      context: context,
+      useSafeArea: true,
+      backgroundColor: context.washi.paper,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setModalState) => Padding(
+          padding: const EdgeInsetsDirectional.fromSTEB(20, 16, 20, 24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Languages',
+                style: Theme.of(
+                  ctx,
+                ).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w700),
+              ),
+              const SizedBox(height: 14),
+              DropdownButtonFormField<String>(
+                initialValue: src,
+                decoration: const InputDecoration(labelText: 'Spoken Audio'),
+                items: AppSettings.sourceLanguages
+                    .map((l) => DropdownMenuItem(value: l, child: Text(l)))
+                    .toList(growable: false),
+                onChanged: (v) {
+                  if (v != null) setModalState(() => src = v);
+                },
+              ),
+              const SizedBox(height: 12),
+              DropdownButtonFormField<String>(
+                initialValue: tgt,
+                decoration: const InputDecoration(labelText: 'Translate To'),
+                items: AppSettings.targetLanguages
+                    .map((l) => DropdownMenuItem(value: l, child: Text(l)))
+                    .toList(growable: false),
+                onChanged: (v) {
+                  if (v != null) setModalState(() => tgt = v);
+                },
+              ),
+              const SizedBox(height: 16),
+              Align(
+                alignment: AlignmentDirectional.centerEnd,
+                child: FilledButton(
+                  onPressed: () async {
+                    await ref
+                        .read(settingsProvider.notifier)
+                        .setLanguages(sourceLanguage: src, targetLanguage: tgt);
+                    if (ctx.mounted) Navigator.of(ctx).pop();
+                  },
+                  child: const Text('Save'),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _showGlossaryDialog(BuildContext context, WidgetRef ref) async {
+    final current = ref.read(settingsProvider).settings;
+    final ctrl = TextEditingController(text: current.glossary);
+
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      backgroundColor: context.washi.paper,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (ctx) {
+        final bottomInset = MediaQuery.viewInsetsOf(ctx).bottom;
+        return Padding(
+          padding: EdgeInsetsDirectional.fromSTEB(20, 16, 20, 20 + bottomInset),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Custom Glossary',
+                style: Theme.of(
+                  ctx,
+                ).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w700),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: ctrl,
+                maxLines: 5,
+                decoration: const InputDecoration(
+                  hintText: 'One term per line (e.g. RJ705 = slope mower)',
+                ),
+              ),
+              const SizedBox(height: 14),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.end,
+                children: [
+                  TextButton(
+                    onPressed: () => Navigator.of(ctx).pop(),
+                    child: const Text('Cancel'),
+                  ),
+                  const SizedBox(width: 8),
+                  FilledButton(
+                    onPressed: () async {
+                      await ref
+                          .read(settingsProvider.notifier)
+                          .updateSettings(
+                            current.copyWith(glossary: ctrl.text),
+                          );
+                      if (ctx.mounted) Navigator.of(ctx).pop();
+                    },
+                    child: const Text('Save'),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        );
+      },
+    );
+    ctrl.dispose();
+  }
 }
 
-class _SettingsSectionCard extends StatelessWidget {
-  const _SettingsSectionCard({
+class _SectionLabel extends StatelessWidget {
+  const _SectionLabel(this.text);
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsetsDirectional.fromSTEB(8, 0, 8, 8),
+      child: Text(
+        text,
+        style: Theme.of(context).textTheme.labelMedium?.copyWith(
+          color: context.washi.inkSecondary,
+          fontWeight: FontWeight.w700,
+          letterSpacing: 0.4,
+        ),
+      ),
+    );
+  }
+}
+
+class _GroupedCard extends StatelessWidget {
+  const _GroupedCard({required this.children});
+
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) {
+    final washi = context.washi;
+    return Material(
+      color: washi.paperElevated,
+      clipBehavior: Clip.antiAlias,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(14),
+        side: BorderSide(color: washi.hairline),
+      ),
+      child: Column(mainAxisSize: MainAxisSize.min, children: children),
+    );
+  }
+}
+
+class _Hairline extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    return Divider(height: 1, indent: 52, color: context.washi.hairline);
+  }
+}
+
+class _NavRow extends StatelessWidget {
+  const _NavRow({
     required this.icon,
     required this.title,
     required this.subtitle,
-    required this.child,
-    this.trailing,
+    required this.onTap,
+    this.trailingBadge,
+    this.badgePositive = true,
   });
 
   final IconData icon;
   final String title;
   final String subtitle;
-  final Widget child;
-  final Widget? trailing;
+  final VoidCallback onTap;
+  final String? trailingBadge;
+  final bool badgePositive;
 
   @override
   Widget build(BuildContext context) {
     final washi = context.washi;
-    return Card(
-      child: Padding(
-        padding: const EdgeInsetsDirectional.all(18),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Container(
-                  width: 32,
-                  height: 32,
-                  decoration: BoxDecoration(
-                    color: washi.vermilionSoft,
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  child: Icon(icon, size: 17, color: washi.vermilion),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Text(
-                    title,
-                    style: Theme.of(context).textTheme.titleLarge,
-                  ),
-                ),
-                ?trailing,
-              ],
-            ),
-            const SizedBox(height: 6),
-            Text(subtitle, style: Theme.of(context).textTheme.bodyMedium),
-            const SizedBox(height: 16),
-            child,
-          ],
-        ),
+    return ListTile(
+      leading: Icon(icon, size: 20, color: washi.inkSecondary),
+      title: Text(title),
+      subtitle: Text(
+        subtitle,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: Theme.of(
+          context,
+        ).textTheme.bodySmall?.copyWith(color: washi.inkSecondary),
       ),
-    );
-  }
-}
-
-class _TestResultBanner extends StatelessWidget {
-  const _TestResultBanner({required this.succeeded, required this.feedback});
-
-  final bool succeeded;
-  final String feedback;
-
-  @override
-  Widget build(BuildContext context) {
-    final washi = context.washi;
-    final accent = succeeded ? washi.success : washi.vermilion;
-    final bg = succeeded ? washi.successSoft : washi.vermilionSoft;
-    return Container(
-      padding: const EdgeInsetsDirectional.all(14),
-      decoration: BoxDecoration(
-        color: bg,
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: accent.withValues(alpha: 0.5)),
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
+      trailing: Row(
+        mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(
-            succeeded
-                ? Icons.check_circle_outline_rounded
-                : Icons.error_outline_rounded,
-            size: 18,
-            color: accent,
-          ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Text(
-              feedback,
-              style: Theme.of(
-                context,
-              ).textTheme.bodyMedium?.copyWith(color: washi.inkPrimary),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _AboutAndUpdatesSection extends ConsumerWidget {
-  const _AboutAndUpdatesSection();
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final update = ref.watch(appUpdateProvider);
-    final washi = context.washi;
-    final newer = update.availableUpdate;
-    final bullets = AppVersion.whatsNewCurrent
-        .split('\n')
-        .map((line) => line.replaceFirst(RegExp(r'^-\s*'), '').trim())
-        .where((line) => line.isNotEmpty)
-        .toList(growable: false);
-
-    return _SettingsSectionCard(
-      icon: Icons.system_update_alt_rounded,
-      title: 'App Version & Updates',
-      subtitle: 'Current installed version: v${AppVersion.current}',
-      trailing: OutlinedButton.icon(
-        onPressed: update.isChecking || update.isDownloading
-            ? null
-            : () {
-                unawaited(
-                  ref.read(appUpdateProvider.notifier).checkForUpdates(),
-                );
-              },
-        icon: update.isChecking
-            ? const SizedBox(
-                width: 15,
-                height: 15,
-                child: CircularProgressIndicator(strokeWidth: 2),
-              )
-            : const Icon(Icons.refresh_rounded, size: 17),
-        label: Text(update.isChecking ? 'Checking...' : 'Check'),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          if (update.statusMessage != null) ...[
-            Text(
-              update.statusMessage!,
-              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                color: newer != null ? washi.vermilion : washi.inkSecondary,
-                fontWeight: newer != null ? FontWeight.w600 : FontWeight.w400,
-              ),
-            ),
-            const SizedBox(height: 12),
-          ],
-          if (newer != null) ...[
+          if (trailingBadge != null) ...[
             Container(
-              width: double.infinity,
-              padding: const EdgeInsetsDirectional.all(14),
+              padding: const EdgeInsetsDirectional.symmetric(
+                horizontal: 8,
+                vertical: 3,
+              ),
               decoration: BoxDecoration(
-                color: washi.vermilionSoft,
-                borderRadius: BorderRadius.circular(10),
-                border: Border.all(color: washi.vermilion),
+                color: badgePositive ? washi.successSoft : washi.vermilionSoft,
+                borderRadius: BorderRadius.circular(999),
               ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    "What's New in ${newer.version}",
-                    style: Theme.of(context).textTheme.titleMedium,
-                  ),
-                  const SizedBox(height: 8),
-                  SelectableText(
-                    newer.whatsNew,
-                    style: Theme.of(
-                      context,
-                    ).textTheme.bodyMedium?.copyWith(color: washi.inkPrimary),
-                  ),
-                  const SizedBox(height: 12),
-                  FilledButton.icon(
-                    onPressed: update.isDownloading
-                        ? null
-                        : () {
-                            unawaited(
-                              ref
-                                  .read(appUpdateProvider.notifier)
-                                  .installAvailableUpdate(),
-                            );
-                          },
-                    icon: update.isDownloading
-                        ? const SizedBox(
-                            width: 16,
-                            height: 16,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2,
-                              color: Colors.white,
-                            ),
-                          )
-                        : const Icon(Icons.download_rounded, size: 18),
-                    label: Text(
-                      update.isDownloading
-                          ? 'Downloading Installer...'
-                          : 'Update Now (${newer.version})',
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 14),
-          ],
-          Container(
-            width: double.infinity,
-            padding: const EdgeInsetsDirectional.all(14),
-            decoration: BoxDecoration(
-              color: washi.paper,
-              borderRadius: BorderRadius.circular(10),
-              border: Border.all(color: washi.hairline),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  "WHAT'S NEW IN v${AppVersion.current}",
-                  style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                    color: washi.vermilion,
-                    fontWeight: FontWeight.w700,
-                    letterSpacing: 0.7,
-                  ),
+              child: Text(
+                trailingBadge!,
+                style: TextStyle(
+                  fontSize: 11,
+                  fontWeight: FontWeight.w700,
+                  color: badgePositive ? washi.success : washi.vermilion,
                 ),
-                const SizedBox(height: 10),
-                for (final item in bullets)
-                  Padding(
-                    padding: const EdgeInsetsDirectional.only(bottom: 6),
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Padding(
-                          padding: const EdgeInsetsDirectional.only(top: 7),
-                          child: Container(
-                            width: 5,
-                            height: 5,
-                            decoration: BoxDecoration(
-                              color: washi.vermilion,
-                              shape: BoxShape.circle,
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: Text(
-                            item,
-                            style: Theme.of(context).textTheme.bodyMedium
-                                ?.copyWith(
-                                  color: washi.inkPrimary,
-                                  fontSize: 13.5,
-                                ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-              ],
+              ),
             ),
+            const SizedBox(width: 4),
+          ],
+          Icon(
+            Icons.chevron_right_rounded,
+            size: 20,
+            color: washi.inkSecondary,
           ),
         ],
       ),
-    );
-  }
-}
-
-class _ApiKeyDiagnosisCard extends StatelessWidget {
-  const _ApiKeyDiagnosisCard({required this.inspection});
-
-  final ApiKeyInspection inspection;
-
-  @override
-  Widget build(BuildContext context) {
-    final washi = context.washi;
-    final (accent, bg, icon, badge) = switch (inspection.severity) {
-      ApiKeySeverity.ready => (
-        washi.success,
-        washi.successSoft,
-        Icons.check_circle_outline_rounded,
-        'READY',
-      ),
-      ApiKeySeverity.info => (
-        washi.speakerInks[0],
-        washi.paper,
-        Icons.info_outline_rounded,
-        'INFO',
-      ),
-      ApiKeySeverity.warning => (
-        washi.warning,
-        washi.warningSoft,
-        Icons.warning_amber_rounded,
-        'CHECK',
-      ),
-      ApiKeySeverity.blocked => (
-        washi.vermilion,
-        washi.vermilionSoft,
-        Icons.error_outline_rounded,
-        'UNSUPPORTED',
-      ),
-    };
-
-    return Container(
-      padding: const EdgeInsetsDirectional.all(14),
-      decoration: BoxDecoration(
-        color: bg,
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: accent.withValues(alpha: 0.45)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Icon(icon, size: 18, color: accent),
-              const SizedBox(width: 8),
-              Container(
-                padding: const EdgeInsetsDirectional.symmetric(
-                  horizontal: 6,
-                  vertical: 2,
-                ),
-                decoration: BoxDecoration(
-                  color: accent.withValues(alpha: 0.14),
-                  borderRadius: BorderRadius.circular(6),
-                ),
-                child: Text(
-                  badge,
-                  style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                    color: accent,
-                    fontWeight: FontWeight.w700,
-                    letterSpacing: 0.6,
-                  ),
-                ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  '${inspection.providerLabel} ? ${inspection.headline}',
-                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                    color: washi.inkPrimary,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 6),
-          Text(
-            inspection.guidance,
-            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-              color: washi.inkSecondary,
-              fontSize: 13,
-            ),
-          ),
-          if (inspection.wasCleaned) ...[
-            const SizedBox(height: 6),
-            Text(
-              'Tip: Extra prefix, quotes, or spaces will be cleaned automatically when you save.',
-              style: Theme.of(
-                context,
-              ).textTheme.labelSmall?.copyWith(color: accent),
-            ),
-          ],
-          if (inspection.steps.isNotEmpty) ...[
-            const SizedBox(height: 8),
-            for (var i = 0; i < inspection.steps.length; i++)
-              Padding(
-                padding: const EdgeInsetsDirectional.only(bottom: 3),
-                child: Text(
-                  '${i + 1}. ${inspection.steps[i]}',
-                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                    color: washi.inkPrimary,
-                    fontSize: 13,
-                  ),
-                ),
-              ),
-          ],
-        ],
-      ),
+      onTap: onTap,
     );
   }
 }
