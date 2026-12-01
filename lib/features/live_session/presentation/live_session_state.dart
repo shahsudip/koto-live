@@ -11,6 +11,7 @@ class LiveSessionState {
     this.isTranslating = false,
     this.isSaving = false,
     this.audioLevel = 0,
+    this.elapsedSeconds = 0,
     this.turns = const [],
     this.inputDevices = const [],
     this.selectedDeviceId,
@@ -23,6 +24,7 @@ class LiveSessionState {
   final bool isTranslating;
   final bool isSaving;
   final double audioLevel;
+  final int elapsedSeconds;
   final List<ConversationTurn> turns;
   final List<AudioInputOption> inputDevices;
   final String? selectedDeviceId;
@@ -31,12 +33,17 @@ class LiveSessionState {
 
   int get speakerCount => turns.map((t) => t.speaker).toSet().length;
 
+  /// Precomputed formatted elapsed duration (`MM:SS` or `HH:MM:SS`).
+  String get formattedElapsed =>
+      TranscriptFormatter.formatTimestamp(elapsedSeconds.toDouble());
+
   LiveSessionState copyWith({
     bool? isRecording,
     bool? isPaused,
     bool? isTranslating,
     bool? isSaving,
     double? audioLevel,
+    int? elapsedSeconds,
     List<ConversationTurn>? turns,
     List<AudioInputOption>? inputDevices,
     String? selectedDeviceId,
@@ -50,6 +57,7 @@ class LiveSessionState {
       isTranslating: isTranslating ?? this.isTranslating,
       isSaving: isSaving ?? this.isSaving,
       audioLevel: audioLevel ?? this.audioLevel,
+      elapsedSeconds: elapsedSeconds ?? this.elapsedSeconds,
       turns: turns ?? this.turns,
       inputDevices: inputDevices ?? this.inputDevices,
       selectedDeviceId: selectedDeviceId ?? this.selectedDeviceId,

@@ -1,15 +1,28 @@
+import 'dart:math' as math;
 import 'dart:typed_data';
 
+import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:koto_live/app.dart';
 import 'package:koto_live/core/app_version.dart';
+import 'package:koto_live/core/layout/window_size_class.dart';
+import 'package:koto_live/core/theme/washi_tokens.dart';
 import 'package:koto_live/core/utils/hallucination_guard.dart';
 import 'package:koto_live/features/live_session/data/audio_recorder_service.dart';
 import 'package:koto_live/features/live_session/data/gemini_translator_service.dart';
 import 'package:koto_live/features/sessions/domain/conversation_turn.dart';
 import 'package:koto_live/features/settings/data/settings_repository.dart';
+import 'package:koto_live/features/settings/domain/app_settings.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+double _contrastRatio(Color a, Color b) {
+  final l1 = a.computeLuminance();
+  final l2 = b.computeLuminance();
+  final bright = math.max(l1, l2);
+  final dark = math.min(l1, l2);
+  return (bright + 0.05) / (dark + 0.05);
+}
 
 void main() {
   group('TranscriptFormatter', () {
@@ -87,10 +100,10 @@ void main() {
     });
 
     test('AppVersion.isNewer compares semantic versions accurately', () {
-      expect(AppVersion.isNewer('v1.6.0'), isTrue);
+      expect(AppVersion.isNewer('v1.7.0'), isTrue);
       expect(AppVersion.isNewer('v2.0.0', localVersion: '1.9.9'), isTrue);
-      expect(AppVersion.isNewer('v1.5.0'), isFalse);
-      expect(AppVersion.isNewer('v1.4.9'), isFalse);
+      expect(AppVersion.isNewer('v1.6.0'), isFalse);
+      expect(AppVersion.isNewer('v1.5.9'), isFalse);
     });
 
     test('HallucinationGuard detects repetitive loops while allowing normal speech', () {
@@ -142,7 +155,49 @@ void main() {
     });
   });
 
-  testWidgets('KotoLiveApp renders Washi Live Studio and navigates to Settings', (tester) async {
+  group('Design System & Adaptive Breakpoints', () {
+    test('WashiColors meet WCAG AA (4.5:1) for primary and secondary ink in light & dark', () {
+      for (final palette in const [WashiColors.light, WashiColors.dark]) {
+        expect(
+          _contrastRatio(palette.inkPrimary, palette.paper),
+          greaterThanOrEqualTo(4.5),
+        );
+        expect(
+          _contrastRatio(palette.inkPrimary, palette.paperElevated),
+          greaterThanOrEqualTo(4.5),
+        );
+        expect(
+          _contrastRatio(palette.inkSecondary, palette.paper),
+          greaterThanOrEqualTo(4.5),
+        );
+        expect(
+          _contrastRatio(palette.inkSecondary, palette.paperElevated),
+          greaterThanOrEqualTo(4.5),
+        );
+      }
+    });
+
+    test('WindowSizeClass maps Material 3 width breakpoints cleanly', () {
+      expect(windowSizeClassForWidth(360), WindowSizeClass.compact);
+      expect(windowSizeClassForWidth(600), WindowSizeClass.medium);
+      expect(windowSizeClassForWidth(840), WindowSizeClass.expanded);
+      expect(windowSizeClassForWidth(1280), WindowSizeClass.large);
+    });
+
+    test('AppSettings serializes hapticsEnabled and masks API key cleanly', () {
+      final original = AppSettings.defaults().copyWith(
+        apiKey: 'AIzaSyTest1234567890abcd5cXQ',
+        hapticsEnabled: false,
+      );
+      final roundTrip = AppSettings.fromJson(original.toJson());
+      expect(roundTrip, original);
+      expect(roundTrip.maskedApiKey, '••••••••••••5cXQ');
+      expect(roundTrip.compactLanguagePair, 'JP → EN');
+      expect(roundTrip.canSwapLanguages, isTrue);
+    });
+  });
+
+  testWidgets('KotoLiveApp renders native Studio toolbar and opens Settings dialog', (tester) async {
     SharedPreferences.setMockInitialValues({});
     final prefs = await SharedPreferences.getInstance();
 
@@ -156,13 +211,13 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('Koto Live Studio'), findsOneWidget);
+    expect(find.text('Koto Live'), findsOneWidget);
     expect(find.text('Start Listening'), findsOneWidget);
 
-    await tester.tap(find.text('Settings'));
+    await tester.tap(find.byTooltip('Settings'));
     await tester.pumpAndSettle();
 
+    expect(find.text('Settings'), findsOneWidget);
     expect(find.text('Translation Engine'), findsOneWidget);
-    expect(find.text('Use Vertex AI (Google Cloud Credits)'), findsOneWidget);
   });
 }

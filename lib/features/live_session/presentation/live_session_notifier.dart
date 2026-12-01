@@ -19,6 +19,7 @@ import 'package:koto_live/features/settings/presentation/settings_notifier.dart'
 class LiveSessionNotifier extends Notifier<LiveSessionState> {
   StreamSubscription<CapturedAudioChunk>? _chunkSub;
   StreamSubscription<double>? _levelSub;
+  Timer? _elapsedTimer;
   final List<CapturedAudioChunk> _pendingQueue = [];
   bool _processingQueue = false;
   final List<String> _knownSpeakers = [];
@@ -36,8 +37,18 @@ class LiveSessionNotifier extends Notifier<LiveSessionState> {
   void _cleanupStreams() {
     unawaited(_chunkSub?.cancel());
     unawaited(_levelSub?.cancel());
+    _elapsedTimer?.cancel();
     _chunkSub = null;
     _levelSub = null;
+    _elapsedTimer = null;
+  }
+
+  void _startElapsedTicker() {
+    _elapsedTimer?.cancel();
+    _elapsedTimer = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (!ref.mounted || !state.isRecording || state.isPaused) return;
+      state = state.copyWith(elapsedSeconds: state.elapsedSeconds + 1);
+    });
   }
 
   Future<void> refreshDevices() async {
@@ -57,6 +68,10 @@ class LiveSessionNotifier extends Notifier<LiveSessionState> {
     state = state.copyWith(selectedDeviceId: deviceId);
   }
 
+  void dismissError() {
+    state = state.copyWith(clearError: true);
+  }
+
   void clearTranscript() {
     _knownSpeakers.clear();
     _recentContext.clear();
@@ -66,6 +81,17 @@ class LiveSessionNotifier extends Notifier<LiveSessionState> {
       turns: const [],
       clearError: true,
       statusMessage: 'Transcript cleared.',
+    );
+  }
+
+  void restoreTurns(List<ConversationTurn> turns) {
+    _knownSpeakers
+      ..clear()
+      ..addAll(turns.map((t) => t.speaker).toSet());
+    state = state.copyWith(
+      turns: List<ConversationTurn>.unmodifiable(turns),
+      clearError: true,
+      statusMessage: 'Transcript restored.',
     );
   }
 
@@ -109,10 +135,12 @@ class LiveSessionNotifier extends Notifier<LiveSessionState> {
     state = state.copyWith(
       isRecording: true,
       isPaused: false,
+      elapsedSeconds: 0,
       turns: const [],
       clearError: true,
       statusMessage: 'Listening live...',
     );
+    _startElapsedTicker();
   }
 
   Future<void> togglePause() async {
@@ -128,6 +156,8 @@ class LiveSessionNotifier extends Notifier<LiveSessionState> {
 
   Future<void> stopAndSave() async {
     if (!state.isRecording) return;
+    _elapsedTimer?.cancel();
+    _elapsedTimer = null;
     state = state.copyWith(
       isRecording: false,
       isPaused: false,

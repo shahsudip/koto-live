@@ -59,6 +59,33 @@ class SettingsNotifier extends Notifier<SettingsState> {
     );
   }
 
+  Future<void> setLanguages({
+    required String sourceLanguage,
+    required String targetLanguage,
+  }) async {
+    await updateSettings(
+      state.settings.copyWith(
+        sourceLanguage: sourceLanguage,
+        targetLanguage: targetLanguage,
+      ),
+    );
+  }
+
+  Future<void> swapLanguages() async {
+    final current = state.settings;
+    if (!current.canSwapLanguages) return;
+    await updateSettings(
+      current.copyWith(
+        sourceLanguage: current.targetLanguage,
+        targetLanguage: current.sourceLanguage,
+      ),
+    );
+  }
+
+  Future<void> setHapticsEnabled({required bool enabled}) async {
+    await updateSettings(state.settings.copyWith(hapticsEnabled: enabled));
+  }
+
   Future<void> testApiKey(AppSettings candidate) async {
     state = state.copyWith(
       settings: candidate,

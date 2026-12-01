@@ -209,10 +209,12 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      if (size.width < 600) {
-        expect(find.byType(NavigationBar), findsOneWidget);
+      if (size.width < 640) {
+        expect(find.byTooltip('Sessions'), findsOneWidget);
+        expect(find.byTooltip('Settings'), findsOneWidget);
       } else {
-        expect(find.byType(NavigationRail), findsOneWidget);
+        expect(find.text('Start Listening'), findsOneWidget);
+        expect(find.byTooltip('Saved Sessions'), findsOneWidget);
       }
       expect(tester.takeException(), isNull);
     }

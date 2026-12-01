@@ -10,9 +10,11 @@ import 'package:koto_live/features/live_session/presentation/live_session_notifi
 import 'package:koto_live/features/live_session/presentation/widgets/recorder_control_bar.dart';
 import 'package:koto_live/features/live_session/presentation/widgets/speaker_turn_row.dart';
 import 'package:koto_live/features/sessions/domain/conversation_turn.dart';
+import 'package:koto_live/features/sessions/presentation/sessions_screen.dart';
 import 'package:koto_live/features/settings/presentation/settings_notifier.dart';
+import 'package:koto_live/features/settings/presentation/settings_screen.dart';
 
-/// Main Live Studio screen displaying continuous Washi editorial bilingual script.
+/// Main native Studio screen displaying the continuous Washi editorial bilingual script.
 class LiveSessionScreen extends ConsumerStatefulWidget {
   const LiveSessionScreen({super.key});
 
@@ -22,6 +24,7 @@ class LiveSessionScreen extends ConsumerStatefulWidget {
 
 class _LiveSessionScreenState extends ConsumerState<LiveSessionScreen> {
   final ScrollController _scrollController = ScrollController();
+  final GlobalKey<ScaffoldState> _scaffoldKey = GlobalKey<ScaffoldState>();
 
   @override
   void initState() {
@@ -64,201 +67,591 @@ class _LiveSessionScreenState extends ConsumerState<LiveSessionScreen> {
     );
   }
 
+  void _openSessions() {
+    final isCompact = MediaQuery.sizeOf(context).width < 640;
+    if (!isCompact) {
+      _scaffoldKey.currentState?.openEndDrawer();
+      return;
+    }
+    unawaited(
+      showModalBottomSheet<void>(
+        context: context,
+        isScrollControlled: true,
+        useSafeArea: true,
+        backgroundColor: context.washi.paper,
+        shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+        ),
+        builder: (ctx) => SizedBox(
+          height: MediaQuery.sizeOf(ctx).height * 0.88,
+          child: Column(
+            children: [
+              _ModalHeader(
+                title: 'Saved Sessions',
+                onClose: () => Navigator.of(ctx).pop(),
+              ),
+              const Expanded(child: SessionsScreen()),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  void _openSettings() {
+    final isCompact = MediaQuery.sizeOf(context).width < 640;
+    if (isCompact) {
+      unawaited(
+        showModalBottomSheet<void>(
+          context: context,
+          isScrollControlled: true,
+          useSafeArea: true,
+          backgroundColor: context.washi.paper,
+          shape: const RoundedRectangleBorder(
+            borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+          ),
+          builder: (ctx) => SizedBox(
+            height: MediaQuery.sizeOf(ctx).height * 0.90,
+            child: const ClipRRect(
+              borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+              child: SettingsScreen(),
+            ),
+          ),
+        ),
+      );
+      return;
+    }
+
+    unawaited(
+      showDialog<void>(
+        context: context,
+        builder: (ctx) => Dialog(
+          backgroundColor: ctx.washi.paper,
+          insetPadding: const EdgeInsets.all(24),
+          clipBehavior: Clip.antiAlias,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(14),
+            side: BorderSide(color: ctx.washi.hairline),
+          ),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 680, maxHeight: 720),
+            child: const SettingsScreen(),
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final live = ref.watch(liveSessionProvider);
     final showJp = ref.watch(
       settingsProvider.select((s) => s.settings.showJapanese),
     );
+    final hasKey = ref.watch(
+      settingsProvider.select((s) => s.settings.hasApiKey),
+    );
+    final hasUpdate = ref.watch(
+      appUpdateProvider.select((s) => s.availableUpdate != null),
+    );
     final washi = context.washi;
+    final isCompact = MediaQuery.sizeOf(context).width < 640;
+    final notifier = ref.read(liveSessionProvider.notifier);
+    final supportsMiniOverlay =
+        ref.read(overlayModeProvider.notifier).isSupported;
 
     ref.listen<int>(
       liveSessionProvider.select((s) => s.turns.length),
-      (_, _) => _scrollToBottom(),
+      (prev, next) {
+        if (next > (prev ?? 0)) _scrollToBottom();
+      },
     );
 
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Koto Live Studio'),
-        bottom: PreferredSize(
-          preferredSize: const Size.fromHeight(1),
-          child: Divider(height: 1, color: washi.hairline),
-        ),
-        actions: [
-          if (ref.read(overlayModeProvider.notifier).isSupported)
-            TextButton.icon(
-              onPressed: () {
+      key: _scaffoldKey,
+      backgroundColor: washi.paper,
+      endDrawer: isCompact
+          ? null
+          : Drawer(
+              width: 520,
+              backgroundColor: washi.paper,
+              child: SafeArea(
+                child: Column(
+                  children: [
+                    _ModalHeader(
+                      title: 'Saved Sessions',
+                      onClose: () => Navigator.of(context).pop(),
+                    ),
+                    const Expanded(child: SessionsScreen()),
+                  ],
+                ),
+              ),
+            ),
+      body: SafeArea(
+        child: Column(
+          children: [
+            _NativeStudioToolbar(
+              isRecording: live.isRecording,
+              isPaused: live.isPaused,
+              showJapanese: showJp,
+              hasTurns: live.turns.isNotEmpty,
+              supportsMiniOverlay: supportsMiniOverlay,
+              updateAvailable: hasUpdate,
+              onToggleJapanese: () {
+                unawaited(
+                  ref.read(settingsProvider.notifier).toggleShowJapanese(),
+                );
+              },
+              onEnterMiniOverlay: () {
                 unawaited(
                   ref.read(overlayModeProvider.notifier).enterMiniMode(),
                 );
               },
-              icon: const Icon(Icons.picture_in_picture_alt_rounded, size: 18),
-              label: const Text('Mini Overlay'),
-            ),
-          TextButton.icon(
-            onPressed: () {
-              unawaited(
-                ref.read(settingsProvider.notifier).toggleShowJapanese(),
-              );
-            },
-            icon: Icon(
-              showJp ? Icons.translate_rounded : Icons.subtitles_off_outlined,
-              size: 18,
-            ),
-            label: Text(showJp ? 'Original + Trans' : 'Trans Only'),
-          ),
-          if (live.turns.isNotEmpty) ...[
-            PopupMenuButton<String>(
-              tooltip: 'Copy transcript',
-              icon: const Icon(Icons.ios_share_rounded, size: 20),
-              onSelected: (choice) {
-                final turns = live.turns;
-                switch (choice) {
-                  case 'bilingual':
-                    unawaited(
-                      _copyExport(
-                        'Bilingual Transcript',
-                        TranscriptFormatter.toBilingualText(
-                          'Live Session',
-                          turns,
-                        ),
-                      ),
-                    );
-                  case 'jp':
-                    unawaited(
-                      _copyExport(
-                        'Japanese Transcript',
-                        TranscriptFormatter.toJapaneseText(turns),
-                      ),
-                    );
-                  case 'en':
-                    unawaited(
-                      _copyExport(
-                        'English Transcript',
-                        TranscriptFormatter.toEnglishText(turns),
-                      ),
-                    );
-                  case 'srt_en':
-                    unawaited(
-                      _copyExport(
-                        'English SRT',
-                        TranscriptFormatter.toSrt(turns, japanese: false),
-                      ),
-                    );
-                }
+              onOpenSessions: _openSessions,
+              onOpenSettings: _openSettings,
+              onCopyBilingual: () {
+                unawaited(
+                  _copyExport(
+                    'Bilingual Transcript',
+                    TranscriptFormatter.toBilingualText(
+                      'Live Session',
+                      live.turns,
+                    ),
+                  ),
+                );
               },
-              itemBuilder: (_) => const [
-                PopupMenuItem(
-                  value: 'bilingual',
-                  child: Text('Copy Bilingual (JP + EN)'),
-                ),
-                PopupMenuItem(value: 'en', child: Text('Copy English Only')),
-                PopupMenuItem(value: 'jp', child: Text('Copy Japanese Only')),
-                PopupMenuItem(value: 'srt_en', child: Text('Copy English SRT')),
-              ],
+              onCopyJapanese: () {
+                unawaited(
+                  _copyExport(
+                    'Japanese Transcript',
+                    TranscriptFormatter.toJapaneseText(live.turns),
+                  ),
+                );
+              },
+              onCopyEnglish: () {
+                unawaited(
+                  _copyExport(
+                    'English Transcript',
+                    TranscriptFormatter.toEnglishText(live.turns),
+                  ),
+                );
+              },
+              onCopySrtEnglish: () {
+                unawaited(
+                  _copyExport(
+                    'English SRT',
+                    TranscriptFormatter.toSrt(live.turns, japanese: false),
+                  ),
+                );
+              },
+              onClear: live.isRecording ? null : notifier.clearTranscript,
             ),
-            IconButton(
-              tooltip: 'Clear transcript',
-              onPressed: live.isRecording
-                  ? null
-                  : () => ref
-                        .read(liveSessionProvider.notifier)
-                        .clearTranscript(),
-              icon: const Icon(Icons.delete_sweep_outlined, size: 20),
+            const _UpdateAvailableBanner(),
+            if (!hasKey) _MissingKeyBanner(onOpenSettings: _openSettings),
+            if (live.errorMessage != null)
+              _ErrorBanner(message: live.errorMessage!),
+            Expanded(
+              child: Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 820),
+                  child: live.turns.isEmpty
+                      ? _EmptyStudioState(
+                          isRecording: live.isRecording,
+                          statusMessage: live.statusMessage,
+                          hasKey: hasKey,
+                          onOpenSettings: _openSettings,
+                        )
+                      : ListView.separated(
+                          controller: _scrollController,
+                          padding: const EdgeInsetsDirectional.symmetric(
+                            horizontal: 24,
+                            vertical: 20,
+                          ),
+                          itemCount: live.turns.length,
+                          separatorBuilder: (_, _) =>
+                              Divider(color: washi.hairline),
+                          itemBuilder: (context, index) => SpeakerTurnRow(
+                            turn: live.turns[index],
+                            showJapanese: showJp,
+                          ),
+                        ),
+                ),
+              ),
+            ),
+            if (live.statusMessage.isNotEmpty &&
+                (live.isRecording || live.isSaving))
+              Padding(
+                padding: const EdgeInsetsDirectional.symmetric(
+                  horizontal: 20,
+                  vertical: 6,
+                ),
+                child: Row(
+                  children: [
+                    Icon(
+                      Icons.graphic_eq_rounded,
+                      size: 15,
+                      color: live.isRecording
+                          ? washi.vermilion
+                          : washi.inkSecondary,
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        live.statusMessage,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                              color: washi.inkSecondary,
+                            ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            RecorderControlBar(
+              isRecording: live.isRecording,
+              isPaused: live.isPaused,
+              isSaving: live.isSaving,
+              audioLevel: live.audioLevel,
+              elapsedLabel:
+                  '${(live.elapsedSeconds ~/ 60).toString().padLeft(2, '0')}:${(live.elapsedSeconds % 60).toString().padLeft(2, '0')}',
+              devices: live.inputDevices,
+              selectedDeviceId: live.selectedDeviceId,
+              onToggleRecord: () {
+                unawaited(
+                  live.isRecording
+                      ? notifier.stopAndSave()
+                      : notifier.startRecording(),
+                );
+              },
+              onTogglePause: () {
+                unawaited(notifier.togglePause());
+              },
+              onSelectDevice: notifier.selectDevice,
+              onRefreshDevices: () {
+                unawaited(notifier.refreshDevices());
+              },
+              onOpenSessions: _openSessions,
+              onOpenSettings: _openSettings,
             ),
           ],
-          const SizedBox(width: 8),
-        ],
+        ),
       ),
-      body: Column(
+    );
+  }
+}
+
+class _NativeStudioToolbar extends StatelessWidget {
+  const _NativeStudioToolbar({
+    required this.isRecording,
+    required this.isPaused,
+    required this.showJapanese,
+    required this.hasTurns,
+    required this.supportsMiniOverlay,
+    required this.updateAvailable,
+    required this.onToggleJapanese,
+    required this.onEnterMiniOverlay,
+    required this.onOpenSessions,
+    required this.onOpenSettings,
+    required this.onCopyBilingual,
+    required this.onCopyJapanese,
+    required this.onCopyEnglish,
+    required this.onCopySrtEnglish,
+    required this.onClear,
+  });
+
+  final bool isRecording;
+  final bool isPaused;
+  final bool showJapanese;
+  final bool hasTurns;
+  final bool supportsMiniOverlay;
+  final bool updateAvailable;
+  final VoidCallback onToggleJapanese;
+  final VoidCallback onEnterMiniOverlay;
+  final VoidCallback onOpenSessions;
+  final VoidCallback onOpenSettings;
+  final VoidCallback onCopyBilingual;
+  final VoidCallback onCopyJapanese;
+  final VoidCallback onCopyEnglish;
+  final VoidCallback onCopySrtEnglish;
+  final VoidCallback? onClear;
+
+  @override
+  Widget build(BuildContext context) {
+    final washi = context.washi;
+    final isCompact = MediaQuery.sizeOf(context).width < 640;
+
+    return Container(
+      constraints: const BoxConstraints(minHeight: 52),
+      decoration: BoxDecoration(
+        color: washi.paperElevated,
+        border: Border(bottom: BorderSide(color: washi.hairline)),
+      ),
+      padding: const EdgeInsetsDirectional.symmetric(
+        horizontal: 14,
+        vertical: 6,
+      ),
+      child: Row(
         children: [
-          const _UpdateAvailableBanner(),
-          if (live.errorMessage != null)
-            _ErrorBanner(message: live.errorMessage!),
-          Expanded(
-            child: Center(
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 820),
-                child: live.turns.isEmpty
-                    ? _EmptyStudioState(
-                        isRecording: live.isRecording,
-                        statusMessage: live.statusMessage,
-                      )
-                    : ListView.separated(
-                        controller: _scrollController,
-                        padding: const EdgeInsetsDirectional.symmetric(
-                          horizontal: 24,
-                          vertical: 20,
-                        ),
-                        itemCount: live.turns.length,
-                        separatorBuilder: (_, _) =>
-                            Divider(color: washi.hairline),
-                        itemBuilder: (context, index) => SpeakerTurnRow(
-                          turn: live.turns[index],
-                          showJapanese: showJp,
-                        ),
-                      ),
+          Container(
+            width: 28,
+            height: 28,
+            decoration: BoxDecoration(
+              color: washi.vermilion,
+              borderRadius: BorderRadius.circular(7),
+            ),
+            alignment: Alignment.center,
+            child: const Text(
+              '\u8a00',
+              style: TextStyle(
+                color: Colors.white,
+                fontSize: 15,
+                fontWeight: FontWeight.w700,
+                height: 1,
               ),
             ),
           ),
-          Padding(
-            padding: const EdgeInsetsDirectional.symmetric(
-              horizontal: 20,
-              vertical: 6,
-            ),
-            child: Row(
-              children: [
-                if (live.isTranslating)
-                  SizedBox(
-                    width: 12,
-                    height: 12,
-                    child: CircularProgressIndicator(
-                      strokeWidth: 1.8,
-                      color: washi.vermilion,
+          const SizedBox(width: 10),
+          Text(
+            'Koto Live',
+            style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                  fontWeight: FontWeight.w700,
+                  color: washi.inkPrimary,
+                ),
+          ),
+          if (isRecording) ...[
+            const SizedBox(width: 10),
+            Container(
+              padding: const EdgeInsetsDirectional.symmetric(
+                horizontal: 8,
+                vertical: 3,
+              ),
+              decoration: BoxDecoration(
+                color: isPaused ? washi.paper : washi.vermilionSoft,
+                borderRadius: BorderRadius.circular(999),
+                border: Border.all(
+                  color: isPaused ? washi.hairline : washi.vermilion,
+                ),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Container(
+                    width: 7,
+                    height: 7,
+                    decoration: BoxDecoration(
+                      color: isPaused ? washi.inkSecondary : washi.vermilion,
+                      shape: BoxShape.circle,
                     ),
                   ),
-                if (live.isTranslating) const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    live.statusMessage,
-                    style: Theme.of(context).textTheme.labelSmall,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ),
-                if (live.speakerCount > 0)
+                  const SizedBox(width: 6),
                   Text(
-                    '${live.speakerCount} speaker${live.speakerCount == 1 ? '' : 's'}',
-                    style: Theme.of(context).textTheme.labelSmall,
+                    isPaused ? 'PAUSED' : 'LIVE',
+                    style: TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w700,
+                      color: isPaused ? washi.inkSecondary : washi.vermilion,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+          const Spacer(),
+          OutlinedButton(
+            onPressed: onToggleJapanese,
+            style: OutlinedButton.styleFrom(
+              visualDensity: VisualDensity.compact,
+              padding: const EdgeInsetsDirectional.symmetric(
+                horizontal: 10,
+                vertical: 6,
+              ),
+              side: BorderSide(color: washi.hairline),
+            ),
+            child: Text(
+              showJapanese ? 'JP + EN' : 'EN Only',
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+                color: washi.inkPrimary,
+              ),
+            ),
+          ),
+          if (hasTurns) ...[
+            const SizedBox(width: 4),
+            PopupMenuButton<String>(
+              tooltip: 'Copy transcript',
+              icon: Icon(
+                Icons.ios_share_rounded,
+                size: 19,
+                color: washi.inkSecondary,
+              ),
+              onSelected: (choice) {
+                switch (choice) {
+                  case 'bilingual':
+                    onCopyBilingual();
+                  case 'en':
+                    onCopyEnglish();
+                  case 'jp':
+                    onCopyJapanese();
+                  case 'srt_en':
+                    onCopySrtEnglish();
+                  case 'clear':
+                    onClear?.call();
+                }
+              },
+              itemBuilder: (_) => [
+                const PopupMenuItem(
+                  value: 'bilingual',
+                  child: Text('Copy Bilingual (JP + EN)'),
+                ),
+                const PopupMenuItem(
+                  value: 'en',
+                  child: Text('Copy English Only'),
+                ),
+                const PopupMenuItem(
+                  value: 'jp',
+                  child: Text('Copy Japanese Only'),
+                ),
+                const PopupMenuItem(
+                  value: 'srt_en',
+                  child: Text('Copy English SRT'),
+                ),
+                if (onClear != null)
+                  const PopupMenuItem(
+                    value: 'clear',
+                    child: Text('Clear Current Script'),
                   ),
               ],
             ),
+          ],
+          if (supportsMiniOverlay) ...[
+            const SizedBox(width: 2),
+            IconButton(
+              tooltip: 'Mini Overlay',
+              onPressed: onEnterMiniOverlay,
+              icon: Icon(
+                Icons.picture_in_picture_alt_rounded,
+                size: 20,
+                color: washi.inkSecondary,
+              ),
+            ),
+          ],
+          if (!isCompact) ...[
+            IconButton(
+              tooltip: 'Saved Sessions',
+              onPressed: onOpenSessions,
+              icon: Icon(
+                Icons.history_rounded,
+                size: 20,
+                color: washi.inkSecondary,
+              ),
+            ),
+            Stack(
+              clipBehavior: Clip.none,
+              children: [
+                IconButton(
+                  tooltip: 'Settings',
+                  onPressed: onOpenSettings,
+                  icon: Icon(
+                    Icons.tune_rounded,
+                    size: 20,
+                    color: washi.inkSecondary,
+                  ),
+                ),
+                if (updateAvailable)
+                  PositionedDirectional(
+                    end: 8,
+                    top: 8,
+                    child: Container(
+                      width: 8,
+                      height: 8,
+                      decoration: BoxDecoration(
+                        color: washi.vermilion,
+                        shape: BoxShape.circle,
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _ModalHeader extends StatelessWidget {
+  const _ModalHeader({
+    required this.title,
+    required this.onClose,
+  });
+
+  final String title;
+  final VoidCallback onClose;
+
+  @override
+  Widget build(BuildContext context) {
+    final washi = context.washi;
+    return Container(
+      padding: const EdgeInsetsDirectional.fromSTEB(20, 12, 12, 12),
+      decoration: BoxDecoration(
+        color: washi.paperElevated,
+        border: Border(bottom: BorderSide(color: washi.hairline)),
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(
+              title,
+              style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.w700,
+                    color: washi.inkPrimary,
+                  ),
+            ),
           ),
-          RecorderControlBar(
-            isRecording: live.isRecording,
-            isPaused: live.isPaused,
-            isSaving: live.isSaving,
-            audioLevel: live.audioLevel,
-            devices: live.inputDevices,
-            selectedDeviceId: live.selectedDeviceId,
-            onToggleRecord: () {
-              final notifier = ref.read(liveSessionProvider.notifier);
-              unawaited(
-                live.isRecording
-                    ? notifier.stopAndSave()
-                    : notifier.startRecording(),
-              );
-            },
-            onTogglePause: () {
-              unawaited(ref.read(liveSessionProvider.notifier).togglePause());
-            },
-            onSelectDevice: (id) {
-              ref.read(liveSessionProvider.notifier).selectDevice(id);
-            },
-            onRefreshDevices: () {
-              unawaited(
-                ref.read(liveSessionProvider.notifier).refreshDevices(),
-              );
-            },
+          IconButton(
+            tooltip: 'Close',
+            onPressed: onClose,
+            icon: Icon(Icons.close_rounded, color: washi.inkSecondary),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _MissingKeyBanner extends StatelessWidget {
+  const _MissingKeyBanner({required this.onOpenSettings});
+
+  final VoidCallback onOpenSettings;
+
+  @override
+  Widget build(BuildContext context) {
+    final washi = context.washi;
+    return Container(
+      width: double.infinity,
+      color: washi.paperElevated,
+      padding: const EdgeInsetsDirectional.symmetric(
+        horizontal: 16,
+        vertical: 8,
+      ),
+      child: Row(
+        children: [
+          Icon(Icons.key_rounded, size: 16, color: washi.vermilion),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              'Add your Gemini or Vertex AI key in Settings to start live Japanese-to-English translation.',
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    color: washi.inkPrimary,
+                  ),
+            ),
+          ),
+          const SizedBox(width: 8),
+          TextButton(
+            onPressed: onOpenSettings,
+            child: const Text('Open Settings'),
           ),
         ],
       ),
@@ -289,11 +682,11 @@ class _UpdateAvailableBanner extends ConsumerWidget {
           const SizedBox(width: 10),
           Expanded(
             child: Text(
-              "Koto Live ${newer.version} is available ? check Settings for What's New.",
+              "Koto Live ${newer.version} is available -- open Settings for What's New.",
               style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                color: washi.inkPrimary,
-                fontWeight: FontWeight.w500,
-              ),
+                    color: washi.inkPrimary,
+                    fontWeight: FontWeight.w500,
+                  ),
             ),
           ),
           TextButton(
@@ -351,10 +744,14 @@ class _EmptyStudioState extends StatelessWidget {
   const _EmptyStudioState({
     required this.isRecording,
     required this.statusMessage,
+    required this.hasKey,
+    required this.onOpenSettings,
   });
 
   final bool isRecording;
   final String statusMessage;
+  final bool hasKey;
+  final VoidCallback onOpenSettings;
 
   @override
   Widget build(BuildContext context) {
@@ -396,6 +793,14 @@ class _EmptyStudioState extends StatelessWidget {
             textAlign: TextAlign.center,
             style: Theme.of(context).textTheme.bodyMedium,
           ),
+          if (!hasKey) ...[
+            const SizedBox(height: 16),
+            OutlinedButton.icon(
+              onPressed: onOpenSettings,
+              icon: const Icon(Icons.key_rounded, size: 16),
+              label: const Text('Configure API Key'),
+            ),
+          ],
         ],
       ),
     );

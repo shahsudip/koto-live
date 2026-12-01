@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:koto_live/app.dart';
 import 'package:koto_live/features/settings/data/settings_repository.dart';
@@ -20,6 +21,10 @@ Future<void> main() async {
     }
     return true;
   };
+
+  if (!kIsWeb) {
+    await SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+  }
 
   final prefs = await SharedPreferences.getInstance();
 

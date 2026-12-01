@@ -22,6 +22,18 @@ class SessionsNotifier extends Notifier<List<MeetingSession>> {
     }
   }
 
+  Future<Result<void, StorageFailure>> renameSession(
+    String id,
+    String newTitle,
+  ) async {
+    final trimmed = newTitle.trim();
+    if (trimmed.isEmpty) return const Ok(null);
+    final matchIndex = state.indexWhere((s) => s.id == id);
+    if (matchIndex < 0) return const Ok(null);
+    final updated = state[matchIndex].copyWith(title: trimmed);
+    return saveSession(updated);
+  }
+
   Future<Result<void, StorageFailure>> deleteSession(String id) async {
     final res = await ref.read(sessionsRepositoryProvider).deleteSession(id);
     if (!ref.mounted) return const Ok(null);

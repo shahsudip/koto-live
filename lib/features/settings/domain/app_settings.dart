@@ -13,6 +13,7 @@ class AppSettings {
     required this.themeMode,
     required this.showJapanese,
     this.highAccuracyMode = true,
+    this.hapticsEnabled = true,
   });
 
   factory AppSettings.defaults() => const AppSettings(
@@ -45,6 +46,7 @@ class AppSettings {
       themeMode: themeMode,
       showJapanese: json['showJapanese'] as bool? ?? true,
       highAccuracyMode: json['highAccuracyMode'] as bool? ?? true,
+      hapticsEnabled: json['hapticsEnabled'] as bool? ?? true,
     );
   }
 
@@ -101,16 +103,47 @@ class AppSettings {
   final ThemeMode themeMode;
   final bool showJapanese;
   final bool highAccuracyMode;
+  final bool hapticsEnabled;
 
   bool get hasApiKey => apiKey.trim().isNotEmpty;
 
-  /// Safe masked label (e.g. `????????????5cXQ`) so the full key is never exposed on screen.
+  /// Whether source and target languages can be swapped (`Auto-Detect` cannot be a target).
+  bool get canSwapLanguages =>
+      sourceLanguage != 'Auto-Detect' &&
+      targetLanguages.contains(sourceLanguage) &&
+      sourceLanguages.contains(targetLanguage);
+
+  /// Safe masked label (e.g. `••••••••••••5cXQ`) so the full key is never exposed on screen.
   String get maskedApiKey {
     final k = apiKey.trim();
     if (k.isEmpty) return '';
-    if (k.length <= 6) return '??????';
-    return '????????????${k.substring(k.length - 4)}';
+    if (k.length <= 6) return '••••••';
+    return '••••••••••••${k.substring(k.length - 4)}';
   }
+
+  /// Short compact label for tight mobile header pills (e.g. `JP → EN`).
+  String get compactLanguagePair =>
+      '${_shortCode(sourceLanguage)} → ${_shortCode(targetLanguage)}';
+
+  static String _shortCode(String lang) => switch (lang) {
+    'Auto-Detect' => 'Auto',
+    'Japanese' => 'JP',
+    'English' => 'EN',
+    'Hindi' => 'HI',
+    'Nepali' => 'NE',
+    'Chinese (Mandarin)' => 'ZH',
+    'Korean' => 'KO',
+    'Spanish' => 'ES',
+    'French' => 'FR',
+    'German' => 'DE',
+    'Vietnamese' => 'VI',
+    'Thai' => 'TH',
+    'Indonesian' => 'ID',
+    'Portuguese' => 'PT',
+    'Arabic' => 'AR',
+    'Russian' => 'RU',
+    _ => lang,
+  };
 
   Map<String, dynamic> toJson() => {
     'apiKey': apiKey,
@@ -122,6 +155,7 @@ class AppSettings {
     'themeMode': themeMode.name,
     'showJapanese': showJapanese,
     'highAccuracyMode': highAccuracyMode,
+    'hapticsEnabled': hapticsEnabled,
   };
 
   AppSettings copyWith({
@@ -134,6 +168,7 @@ class AppSettings {
     ThemeMode? themeMode,
     bool? showJapanese,
     bool? highAccuracyMode,
+    bool? hapticsEnabled,
   }) {
     return AppSettings(
       apiKey: apiKey ?? this.apiKey,
@@ -145,6 +180,7 @@ class AppSettings {
       themeMode: themeMode ?? this.themeMode,
       showJapanese: showJapanese ?? this.showJapanese,
       highAccuracyMode: highAccuracyMode ?? this.highAccuracyMode,
+      hapticsEnabled: hapticsEnabled ?? this.hapticsEnabled,
     );
   }
 
@@ -160,7 +196,8 @@ class AppSettings {
           glossary == other.glossary &&
           themeMode == other.themeMode &&
           showJapanese == other.showJapanese &&
-          highAccuracyMode == other.highAccuracyMode;
+          highAccuracyMode == other.highAccuracyMode &&
+          hapticsEnabled == other.hapticsEnabled;
 
   @override
   int get hashCode => Object.hash(
@@ -173,5 +210,6 @@ class AppSettings {
     themeMode,
     showJapanese,
     highAccuracyMode,
+    hapticsEnabled,
   );
 }
