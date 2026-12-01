@@ -55,6 +55,9 @@ class _FakeAudioCapture implements AudioCaptureService {
   }
 
   @override
+  Uint8List? takeRecordedPcm() => null;
+
+  @override
   Future<void> dispose() async {
     await chunkCtrl.close();
     await levelCtrl.close();

@@ -10,6 +10,8 @@ class MeetingSession {
     required this.createdAt,
     required this.turns,
     required this.summary,
+    this.isEnhanced = false,
+    this.savedFolderPath,
   });
 
   factory MeetingSession.fromJson(Map<String, dynamic> json) {
@@ -24,6 +26,8 @@ class MeetingSession {
           .map(ConversationTurn.fromJson)
           .toList(growable: false),
       summary: json['summary'] as String? ?? '',
+      isEnhanced: json['isEnhanced'] as bool? ?? false,
+      savedFolderPath: json['savedFolderPath'] as String?,
     );
   }
 
@@ -32,8 +36,28 @@ class MeetingSession {
   final DateTime createdAt;
   final List<ConversationTurn> turns;
   final String summary;
+  final bool isEnhanced;
+  final String? savedFolderPath;
 
   int get speakerCount => turns.map((t) => t.speaker).toSet().length;
+
+  MeetingSession copyWith({
+    String? title,
+    List<ConversationTurn>? turns,
+    String? summary,
+    bool? isEnhanced,
+    String? savedFolderPath,
+  }) {
+    return MeetingSession(
+      id: id,
+      title: title ?? this.title,
+      createdAt: createdAt,
+      turns: turns ?? this.turns,
+      summary: summary ?? this.summary,
+      isEnhanced: isEnhanced ?? this.isEnhanced,
+      savedFolderPath: savedFolderPath ?? this.savedFolderPath,
+    );
+  }
 
   Map<String, dynamic> toJson() => {
         'id': id,
@@ -41,6 +65,8 @@ class MeetingSession {
         'createdAt': createdAt.toIso8601String(),
         'turns': turns.map((t) => t.toJson()).toList(growable: false),
         'summary': summary,
+        'isEnhanced': isEnhanced,
+        'savedFolderPath': savedFolderPath,
       };
 
   @override
@@ -51,8 +77,18 @@ class MeetingSession {
           title == other.title &&
           createdAt == other.createdAt &&
           summary == other.summary &&
+          isEnhanced == other.isEnhanced &&
+          savedFolderPath == other.savedFolderPath &&
           listEquals(turns, other.turns);
 
   @override
-  int get hashCode => Object.hash(id, title, createdAt, summary, Object.hashAll(turns));
+  int get hashCode => Object.hash(
+        id,
+        title,
+        createdAt,
+        summary,
+        isEnhanced,
+        savedFolderPath,
+        Object.hashAll(turns),
+      );
 }

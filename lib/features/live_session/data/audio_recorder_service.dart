@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:math' as math;
+import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
@@ -43,6 +44,10 @@ abstract interface class AudioCaptureService {
   Future<Result<void, AudioCaptureFailure>> start({String? deviceId});
   Future<void> setPaused({required bool paused});
   Future<void> stop();
+
+  /// Returns and clears the uncut 16 kHz mono PCM16 audio recorded during the session.
+  Uint8List? takeRecordedPcm();
+
   Future<void> dispose();
 }
 
@@ -240,6 +245,8 @@ class RecordAudioCaptureService implements AudioCaptureService {
   StreamSubscription<dynamic>? _loopbackSub;
   PcmVadChunker _vad = PcmVadChunker();
   SileroVadEngine? _sileroVad;
+  final BytesBuilder _fullPcmBuffer = BytesBuilder(copy: false);
+  static const int _maxFullPcmBytes = 16000 * 2 * 60 * 30; // 30 min cap
   Stopwatch? _stopwatch;
   bool _paused = false;
   bool _usingLoopback = false;
@@ -282,6 +289,9 @@ class RecordAudioCaptureService implements AudioCaptureService {
       _levelCtrl.add(0);
       return;
     }
+    if (_fullPcmBuffer.length + pcmBytes.length <= _maxFullPcmBytes) {
+      _fullPcmBuffer.add(pcmBytes);
+    }
     final silero = _sileroVad;
     if (silero != null) {
       final (level, chunks) = silero.feedPcm16(pcmBytes);
@@ -307,6 +317,7 @@ class RecordAudioCaptureService implements AudioCaptureService {
 
     _sileroVad?.dispose();
     _sileroVad = await SileroVadEngine.tryCreate();
+    _fullPcmBuffer.clear();
 
     if (wantLoopback) {
       try {
@@ -428,6 +439,12 @@ class RecordAudioCaptureService implements AudioCaptureService {
     if (await _recorder.isRecording()) {
       await _recorder.stop();
     }
+  }
+
+  @override
+  Uint8List? takeRecordedPcm() {
+    if (_fullPcmBuffer.isEmpty) return null;
+    return _fullPcmBuffer.takeBytes();
   }
 
   @override

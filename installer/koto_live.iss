@@ -1,5 +1,5 @@
 #define MyAppName "Koto Live"
-#define MyAppVersion "1.3.0"
+#define MyAppVersion "1.4.0"
 #define MyAppPublisher "Sudip Kumar Sah"
 #define MyAppExeName "koto_live.exe"
 

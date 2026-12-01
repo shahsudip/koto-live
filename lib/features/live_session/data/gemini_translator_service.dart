@@ -1,17 +1,22 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:http/http.dart' as http;
 import 'package:koto_live/core/result/result.dart';
+import 'package:koto_live/core/utils/hallucination_guard.dart';
 import 'package:koto_live/features/sessions/domain/conversation_turn.dart';
 import 'package:koto_live/features/settings/domain/app_settings.dart';
 
 /// Injectable translation service interface (faked in tests).
 abstract interface class TranslatorService {
-  Future<Result<String, TranslationFailure>> testConnection(AppSettings settings);
+  Future<Result<String, TranslationFailure>> testConnection(
+    AppSettings settings,
+  );
 
-  Future<Result<List<ConversationTurn>, TranslationFailure>> translateAudioChunk({
+  Future<Result<List<ConversationTurn>, TranslationFailure>>
+  translateAudioChunk({
     required Uint8List wavBytes,
     required double startSec,
     required double endSec,
@@ -29,12 +34,12 @@ abstract interface class TranslatorService {
 /// Cross-platform REST client supporting both Vertex AI (Google Cloud credits) and AI Studio.
 class GeminiTranslatorService implements TranslatorService {
   GeminiTranslatorService({http.Client? httpClient})
-      : _http = httpClient ?? http.Client();
+    : _http = httpClient ?? http.Client();
 
   final http.Client _http;
 
-  Uri _endpointUri(AppSettings settings) {
-    final model = Uri.encodeComponent(settings.model.trim());
+  Uri _endpointUri(AppSettings settings, {String? modelOverride}) {
+    final model = Uri.encodeComponent((modelOverride ?? settings.model).trim());
     final key = Uri.encodeQueryComponent(settings.apiKey.trim());
     if (settings.useVertexAi) {
       return Uri.parse(
@@ -49,56 +54,73 @@ class GeminiTranslatorService implements TranslatorService {
   Future<Result<String, TranslationFailure>> _postGenerateContent({
     required AppSettings settings,
     required Map<String, dynamic> body,
+    String? modelOverride,
   }) async {
     if (!settings.hasApiKey) {
       return const Err(
         TranslationFailure(
           code: 'missing_key',
-          message: 'API key is missing. Open Settings and paste your Vertex AI or Gemini key.',
+          message:
+              'API key is missing. Open Settings and paste your Vertex AI or Gemini key.',
         ),
       );
     }
 
-    try {
-      final response = await _http
-          .post(
-            _endpointUri(settings),
-            headers: const {'Content-Type': 'application/json'},
-            body: jsonEncode(body),
-          )
-          .timeout(const Duration(seconds: 30));
+    for (var attempt = 0; attempt < 2; attempt++) {
+      try {
+        final response = await _http
+            .post(
+              _endpointUri(settings, modelOverride: modelOverride),
+              headers: const {'Content-Type': 'application/json'},
+              body: jsonEncode(body),
+            )
+            .timeout(const Duration(seconds: 45));
 
-      if (response.statusCode < 200 || response.statusCode >= 300) {
-        return Err(_mapHttpError(response.statusCode, response.body));
-      }
+        if (response.statusCode < 200 || response.statusCode >= 300) {
+          return Err(_mapHttpError(response.statusCode, response.body));
+        }
 
-      final decoded = jsonDecode(response.body);
-      if (decoded is! Map<String, dynamic>) {
+        final decoded = jsonDecode(response.body);
+        if (decoded is! Map<String, dynamic>) {
+          return const Err(
+            TranslationFailure(code: 'bad_json', message: 'Unexpected API response format.'),
+          );
+        }
+
+        final candidates = decoded['candidates'] as List<dynamic>? ?? const [];
+        if (candidates.isEmpty) return const Ok('');
+        final first = candidates.first as Map<String, dynamic>;
+        final content = first['content'] as Map<String, dynamic>?;
+        final parts = content?['parts'] as List<dynamic>? ?? const [];
+        final text = parts
+            .whereType<Map<String, dynamic>>()
+            .map((p) => p['text'] as String? ?? '')
+            .join()
+            .trim();
+        return Ok(text);
+      } on TimeoutException {
+        if (attempt == 0) continue;
+        return Err(
+          TranslationFailure(
+            code: 'timeout',
+            message:
+                'Model (${modelOverride ?? settings.model}) timed out. Try gemini-3.5-flash-lite in Settings.',
+          ),
+        );
+      } on Exception {
+        if (attempt == 0) continue;
         return const Err(
-          TranslationFailure(code: 'bad_json', message: 'Unexpected API response format.'),
+          TranslationFailure(
+            code: 'network',
+            message:
+                'Could not reach Google servers. Check your internet connection, VPN, or firewall and try again.',
+          ),
         );
       }
-
-      final candidates = decoded['candidates'] as List<dynamic>? ?? const [];
-      if (candidates.isEmpty) return const Ok('');
-      final first = candidates.first as Map<String, dynamic>;
-      final content = first['content'] as Map<String, dynamic>?;
-      final parts = content?['parts'] as List<dynamic>? ?? const [];
-      final text = parts
-          .whereType<Map<String, dynamic>>()
-          .map((p) => p['text'] as String? ?? '')
-          .join()
-          .trim();
-      return Ok(text);
-    } on Exception {
-      return const Err(
-        TranslationFailure(
-          code: 'network',
-          message:
-              'Could not reach Google servers. Check your internet connection, VPN, or firewall and try again.',
-        ),
-      );
     }
+    return const Err(
+      TranslationFailure(code: 'network', message: 'Request failed after retry.'),
+    );
   }
 
   static TranslationFailure _mapHttpError(int status, String body) {
@@ -154,7 +176,8 @@ class GeminiTranslatorService implements TranslatorService {
     }
     return TranslationFailure(
       code: 'http_$status',
-      message: 'The translation server returned HTTP $status. Please try again in a moment.',
+      message:
+          'The translation server returned HTTP $status. Please try again in a moment.',
     );
   }
 
@@ -177,20 +200,175 @@ class GeminiTranslatorService implements TranslatorService {
     );
     return switch (res) {
       Ok(:final value) => Ok(
-          'Connected via ${settings.useVertexAi ? 'Vertex AI' : 'AI Studio'} (${settings.model}): ${value.isEmpty ? 'OK' : value}',
-        ),
+        'Connected via ${settings.useVertexAi ? 'Vertex AI' : 'AI Studio'} (${settings.model}): ${value.isEmpty ? 'OK' : value}',
+      ),
       Err(:final failure) => Err(failure),
     };
   }
 
   @override
-  Future<Result<List<ConversationTurn>, TranslationFailure>> translateAudioChunk({
+  Future<Result<List<ConversationTurn>, TranslationFailure>>
+  translateAudioChunk({
     required Uint8List wavBytes,
     required double startSec,
     required double endSec,
     required AppSettings settings,
     required List<String> knownSpeakers,
     required List<String> recentContext,
+  }) async {
+    // High-Accuracy 2-Step Pipeline (Whisper-inspired):
+    // Step 1: Dedicated speech-to-text (`gemini-3.5-transcribe`) captures verbatim speech
+    //         (including regional dialects like Kansai-ben over drama BGM).
+    // Step 2: Contextual LLM translates verified transcript to natural target language
+    //         using recent conversation context & glossary (zero audio hallucination).
+    if (settings.highAccuracyMode && settings.useVertexAi) {
+      final twoStep = await _translateTwoStep(
+        wavBytes: wavBytes,
+        startSec: startSec,
+        endSec: endSec,
+        settings: settings,
+        knownSpeakers: knownSpeakers,
+        recentContext: recentContext,
+      );
+      if (twoStep != null) return twoStep;
+    }
+
+    return _translateSingleStep(
+      wavBytes: wavBytes,
+      startSec: startSec,
+      endSec: endSec,
+      settings: settings,
+      knownSpeakers: knownSpeakers,
+    );
+  }
+
+  Future<Result<List<ConversationTurn>, TranslationFailure>?> _translateTwoStep({
+    required Uint8List wavBytes,
+    required double startSec,
+    required double endSec,
+    required AppSettings settings,
+    required List<String> knownSpeakers,
+    required List<String> recentContext,
+  }) async {
+    final srcLang = settings.sourceLanguage;
+    final langHint = srcLang == 'Auto-Detect'
+        ? 'the spoken language'
+        : '$srcLang (including regional dialects, slang, or casual speech)';
+
+    // Step 1: Dedicated verbatim ASR with Whisper-style temperature fallback on repetition
+    String? verbatim;
+    for (final temp in const [0.0, 0.25]) {
+      final asrRes = await _postGenerateContent(
+        settings: settings,
+        modelOverride: 'gemini-3.5-transcribe',
+        body: {
+          'contents': [
+            {
+              'role': 'user',
+              'parts': [
+                {
+                  'text': 'Transcribe ONLY the spoken human words in $langHint verbatim. '
+                      'Include speech even over background music. If there is no speech, output empty text.',
+                },
+                {
+                  'inlineData': {
+                    'mimeType': 'audio/wav',
+                    'data': base64Encode(wavBytes),
+                  },
+                },
+              ],
+            },
+          ],
+          'generationConfig': {'temperature': temp},
+        },
+      );
+
+      switch (asrRes) {
+        case Err(:final failure):
+          // Fall back to single-step if transcribe model isn't enabled on this project
+          if (failure.code == 'http_404' || failure.code == 'auth_denied') {
+            return null;
+          }
+          return Err(failure);
+        case Ok(:final value):
+          final cleaned = value.trim();
+          if (cleaned.isEmpty) return const Ok([]);
+          if (HallucinationGuard.isRepetitiveHallucination(cleaned)) {
+            continue; // Retry at higher temperature like Whisper decode_with_fallback
+          }
+          verbatim = cleaned;
+      }
+      break;
+    }
+
+    if (verbatim == null || verbatim.isEmpty) return const Ok([]);
+
+    // Step 2: Context-aware natural translation (text-only -> zero audio hallucination)
+    final dstLang = settings.targetLanguage;
+    final glossary = settings.glossary.trim();
+    final sysPrompt = StringBuffer()
+      ..writeln('You are an expert literary & technical translator ($srcLang -> $dstLang).')
+      ..writeln('You receive a verified verbatim transcript of one audio segment.')
+      ..writeln('1. Keep the original text intact in "jp" (splitting by speaker only if clearly a dialogue exchange).')
+      ..writeln('2. Translate into natural, idiomatic $dstLang in "en", preserving regional dialect tone (e.g. Kansai-ben) and nuance.')
+      ..writeln('3. Return ONLY valid JSON: {"has_speech": true, "turns": [{"speaker": "Speaker 1", "jp": "...", "en": "..."}]}.');
+    if (glossary.isNotEmpty) {
+      sysPrompt
+        ..writeln()
+        ..writeln('Domain Glossary:')
+        ..writeln(glossary);
+    }
+
+    final userPrompt = StringBuffer();
+    if (knownSpeakers.isNotEmpty) {
+      userPrompt.writeln('Known speakers: ${knownSpeakers.join(', ')}.');
+    }
+    if (recentContext.isNotEmpty) {
+      userPrompt
+        ..writeln('Previous lines (context only, do NOT repeat):')
+        ..writeln(recentContext.join('\n'));
+    }
+    userPrompt.writeln('Verbatim transcript to translate:\n$verbatim');
+
+    final transRes = await _postGenerateContent(
+      settings: settings,
+      body: {
+        'systemInstruction': {
+          'parts': [
+            {'text': sysPrompt.toString()},
+          ],
+        },
+        'contents': [
+          {
+            'role': 'user',
+            'parts': [
+              {'text': userPrompt.toString()},
+            ],
+          },
+        ],
+        'generationConfig': {
+          'temperature': 0.1,
+          'thinkingConfig': {'thinkingLevel': 'LOW'},
+        },
+      },
+    );
+
+    return switch (transRes) {
+      Err(:final failure) => Err(failure),
+      Ok(:final value) => Ok(
+          parseTurnsJson(value, startSec: startSec, endSec: endSec)
+              .where((t) => !HallucinationGuard.isRepetitiveHallucination(t.enText))
+              .toList(growable: false),
+        ),
+    };
+  }
+
+  Future<Result<List<ConversationTurn>, TranslationFailure>> _translateSingleStep({
+    required Uint8List wavBytes,
+    required double startSec,
+    required double endSec,
+    required AppSettings settings,
+    required List<String> knownSpeakers,
   }) async {
     final glossary = settings.glossary.trim();
     final srcLang = settings.sourceLanguage;
@@ -200,18 +378,40 @@ class GeminiTranslatorService implements TranslatorService {
         : srcLang;
 
     final systemPrompt = StringBuffer()
-      ..writeln('You are a real-time professional live conversation transcriber and translator ($srcLang -> $dstLang).')
-      ..writeln('You will receive a short audio clip from a meeting, YouTube video, or movie.')
-      ..writeln('Dynamically identify distinct voices as "Speaker 1", "Speaker 2", "Speaker 3", etc.')
-      ..writeln('- Reuse the same speaker label when the same voice continues speaking.')
-      ..writeln('- Assign the next speaker number only when a clearly different voice speaks.')
-      ..writeln('- If multiple people speak in this clip, split them into ordered items in "turns".')
+      ..writeln(
+        'You are a real-time professional live conversation transcriber and translator ($srcLang -> $dstLang).',
+      )
+      ..writeln(
+        'You will receive a short audio clip from a meeting, YouTube video, or movie.',
+      )
+      ..writeln(
+        'Dynamically identify distinct voices as "Speaker 1", "Speaker 2", "Speaker 3", etc.',
+      )
+      ..writeln(
+        '- Reuse the same speaker label when the same voice continues speaking.',
+      )
+      ..writeln(
+        '- Assign the next speaker number only when a clearly different voice speaks.',
+      )
+      ..writeln(
+        '- If multiple people speak in this clip, split them into ordered items in "turns".',
+      )
       ..writeln('Rules:')
-      ..writeln('1. Transcribe ONLY words clearly spoken in THIS exact audio clip in $srcRule into "jp".')
-      ..writeln('2. Translate each turn accurately into natural $dstLang into "en".')
-      ..writeln('3. NEVER guess, continue, or invent sentences that are not clearly audible in this clip.')
-      ..writeln('4. If the clip is silence, background music, sound effects, applause, or unclear mumbling, return {"has_speech": false, "turns": []}.')
-      ..writeln('5. Return ONLY valid JSON matching {"has_speech": true, "turns": [{"speaker": "Speaker 1", "jp": "...", "en": "..."}]}.');
+      ..writeln(
+        '1. Transcribe ONLY words clearly spoken in THIS exact audio clip in $srcRule into "jp".',
+      )
+      ..writeln(
+        '2. Translate each turn accurately into natural $dstLang into "en".',
+      )
+      ..writeln(
+        '3. NEVER guess, continue, or invent sentences that are not clearly audible in this clip.',
+      )
+      ..writeln(
+        '4. If the clip is silence, background music, sound effects, applause, or unclear mumbling, return {"has_speech": false, "turns": []}.',
+      )
+      ..writeln(
+        '5. Return ONLY valid JSON matching {"has_speech": true, "turns": [{"speaker": "Speaker 1", "jp": "...", "en": "..."}]}.',
+      );
 
     if (glossary.isNotEmpty) {
       systemPrompt
@@ -222,9 +422,13 @@ class GeminiTranslatorService implements TranslatorService {
 
     final userPrompt = StringBuffer();
     if (knownSpeakers.isNotEmpty) {
-      userPrompt.writeln('Speaker labels used so far: ${knownSpeakers.join(', ')}.');
+      userPrompt.writeln(
+        'Speaker labels used so far: ${knownSpeakers.join(', ')}.',
+      );
     }
-    userPrompt.writeln('Transcribe and translate ONLY what is clearly spoken in the attached audio clip as JSON.');
+    userPrompt.writeln(
+      'Transcribe and translate ONLY what is clearly spoken in the attached audio clip as JSON.',
+    );
 
     final res = await _postGenerateContent(
       settings: settings,
@@ -255,12 +459,8 @@ class GeminiTranslatorService implements TranslatorService {
     return switch (res) {
       Err(:final failure) => Err(failure),
       Ok(:final value) => Ok(
-          parseTurnsJson(
-            value,
-            startSec: startSec,
-            endSec: endSec,
-          ),
-        ),
+        parseTurnsJson(value, startSec: startSec, endSec: endSec),
+      ),
     };
   }
 
@@ -281,7 +481,8 @@ class GeminiTranslatorService implements TranslatorService {
             'role': 'user',
             'parts': [
               {
-                'text': 'Summarize this conversation concisely in English with:\n'
+                'text':
+                    'Summarize this conversation concisely in English with:\n'
                     '1. Summary (2-3 sentences)\n'
                     '2. Key Points (bullets)\n'
                     '3. Action Items (if any)\n\nTranscript:\n$script',

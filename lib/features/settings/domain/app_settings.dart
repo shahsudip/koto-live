@@ -12,18 +12,19 @@ class AppSettings {
     required this.glossary,
     required this.themeMode,
     required this.showJapanese,
+    this.highAccuracyMode = true,
   });
 
   factory AppSettings.defaults() => const AppSettings(
-    apiKey: '',
-    useVertexAi: true,
-    model: 'gemini-3.5-flash-lite',
-    sourceLanguage: 'Auto-Detect',
-    targetLanguage: 'English',
-    glossary: '',
-    themeMode: ThemeMode.system,
-    showJapanese: true,
-  );
+        apiKey: '',
+        useVertexAi: true,
+        model: 'gemini-3.5-flash-lite',
+        sourceLanguage: 'Japanese',
+        targetLanguage: 'English',
+        glossary: '',
+        themeMode: ThemeMode.system,
+        showJapanese: true,
+      );
 
   factory AppSettings.fromJson(Map<String, dynamic> json) {
     final themeName = json['themeMode'] as String? ?? 'system';
@@ -32,24 +33,25 @@ class AppSettings {
       'dark' => ThemeMode.dark,
       _ => ThemeMode.system,
     };
-    final src = (json['sourceLanguage'] as String? ?? 'Auto-Detect').trim();
+    final src = (json['sourceLanguage'] as String? ?? 'Japanese').trim();
     final dst = (json['targetLanguage'] as String? ?? 'English').trim();
     return AppSettings(
       apiKey: (json['apiKey'] as String? ?? '').trim(),
       useVertexAi: json['useVertexAi'] as bool? ?? true,
       model: (json['model'] as String? ?? 'gemini-3.5-flash-lite').trim(),
-      sourceLanguage: sourceLanguages.contains(src) ? src : 'Auto-Detect',
+      sourceLanguage: sourceLanguages.contains(src) ? src : 'Japanese',
       targetLanguage: targetLanguages.contains(dst) ? dst : 'English',
       glossary: json['glossary'] as String? ?? '',
       themeMode: themeMode,
       showJapanese: json['showJapanese'] as bool? ?? true,
+      highAccuracyMode: json['highAccuracyMode'] as bool? ?? true,
     );
   }
 
   static const supportedModels = [
     'gemini-3.5-flash-lite',
-    'gemini-4-argon',
     'gemini-3.1-flash-lite',
+    'gemini-4-argon',
     'gemini-4-hydrogen',
   ];
 
@@ -98,27 +100,29 @@ class AppSettings {
   final String glossary;
   final ThemeMode themeMode;
   final bool showJapanese;
+  final bool highAccuracyMode;
 
   bool get hasApiKey => apiKey.trim().isNotEmpty;
 
-  /// Safe masked label (e.g. `??????5cXQ`) so the full key is never exposed on screen.
+  /// Safe masked label (e.g. `••••••••••••5cXQ`) so the full key is never exposed on screen.
   String get maskedApiKey {
     final k = apiKey.trim();
     if (k.isEmpty) return '';
-    if (k.length <= 6) return '??????';
-    return '????????????${k.substring(k.length - 4)}';
+    if (k.length <= 6) return '••••••';
+    return '••••••••••••${k.substring(k.length - 4)}';
   }
 
   Map<String, dynamic> toJson() => {
-    'apiKey': apiKey,
-    'useVertexAi': useVertexAi,
-    'model': model,
-    'sourceLanguage': sourceLanguage,
-    'targetLanguage': targetLanguage,
-    'glossary': glossary,
-    'themeMode': themeMode.name,
-    'showJapanese': showJapanese,
-  };
+        'apiKey': apiKey,
+        'useVertexAi': useVertexAi,
+        'model': model,
+        'sourceLanguage': sourceLanguage,
+        'targetLanguage': targetLanguage,
+        'glossary': glossary,
+        'themeMode': themeMode.name,
+        'showJapanese': showJapanese,
+        'highAccuracyMode': highAccuracyMode,
+      };
 
   AppSettings copyWith({
     String? apiKey,
@@ -129,6 +133,7 @@ class AppSettings {
     String? glossary,
     ThemeMode? themeMode,
     bool? showJapanese,
+    bool? highAccuracyMode,
   }) {
     return AppSettings(
       apiKey: apiKey ?? this.apiKey,
@@ -139,6 +144,7 @@ class AppSettings {
       glossary: glossary ?? this.glossary,
       themeMode: themeMode ?? this.themeMode,
       showJapanese: showJapanese ?? this.showJapanese,
+      highAccuracyMode: highAccuracyMode ?? this.highAccuracyMode,
     );
   }
 
@@ -153,17 +159,19 @@ class AppSettings {
           targetLanguage == other.targetLanguage &&
           glossary == other.glossary &&
           themeMode == other.themeMode &&
-          showJapanese == other.showJapanese;
+          showJapanese == other.showJapanese &&
+          highAccuracyMode == other.highAccuracyMode;
 
   @override
   int get hashCode => Object.hash(
-    apiKey,
-    useVertexAi,
-    model,
-    sourceLanguage,
-    targetLanguage,
-    glossary,
-    themeMode,
-    showJapanese,
-  );
+        apiKey,
+        useVertexAi,
+        model,
+        sourceLanguage,
+        targetLanguage,
+        glossary,
+        themeMode,
+        showJapanese,
+        highAccuracyMode,
+      );
 }

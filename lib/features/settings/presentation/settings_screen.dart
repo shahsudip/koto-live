@@ -192,7 +192,25 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   ),
                 ),
               ],
-              const SizedBox(height: 28),
+              const SizedBox(height: 24),
+              Divider(color: washi.hairline),
+              const SizedBox(height: 16),
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('High-Accuracy 2-Step Engine & Studio Enhancement'),
+                subtitle: const Text(
+                  'Uses dedicated gemini-3.5-transcribe (better Japanese & dialects) + contextual translation + full-audio post-stop enhancement.',
+                ),
+                value: state.settings.highAccuracyMode,
+                onChanged: (v) {
+                  unawaited(
+                    ref.read(settingsProvider.notifier).updateSettings(
+                          state.settings.copyWith(highAccuracyMode: v),
+                        ),
+                  );
+                },
+              ),
+              const SizedBox(height: 16),
               Divider(color: washi.hairline),
               const SizedBox(height: 20),
               Text('Domain Glossary (Optional)', style: Theme.of(context).textTheme.titleLarge),

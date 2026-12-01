@@ -19,6 +19,7 @@ class SessionsScreen extends ConsumerStatefulWidget {
 
 class _SessionsScreenState extends ConsumerState<SessionsScreen> {
   String? _selectedId;
+  String _searchQuery = '';
 
   Future<void> _copyText(String label, String content) async {
     final messenger = ScaffoldMessenger.of(context);
@@ -27,9 +28,26 @@ class _SessionsScreenState extends ConsumerState<SessionsScreen> {
     messenger.showSnackBar(SnackBar(content: Text('Copied $label to clipboard.')));
   }
 
+  List<MeetingSession> _filterSessions(List<MeetingSession> all) {
+    final q = _searchQuery.trim().toLowerCase();
+    if (q.isEmpty) return all;
+    return all.where((s) {
+      if (s.title.toLowerCase().contains(q) || s.summary.toLowerCase().contains(q)) {
+        return true;
+      }
+      return s.turns.any(
+        (t) =>
+            t.enText.toLowerCase().contains(q) ||
+            t.jpText.toLowerCase().contains(q) ||
+            t.speaker.toLowerCase().contains(q),
+      );
+    }).toList(growable: false);
+  }
+
   @override
   Widget build(BuildContext context) {
-    final sessions = ref.watch(sessionsProvider);
+    final allSessions = ref.watch(sessionsProvider);
+    final sessions = _filterSessions(allSessions);
     final washi = context.washi;
     final wide = MediaQuery.sizeOf(context).width >= 840;
 
@@ -45,8 +63,24 @@ class _SessionsScreenState extends ConsumerState<SessionsScreen> {
       appBar: AppBar(
         title: const Text('Saved Sessions'),
         bottom: PreferredSize(
-          preferredSize: const Size.fromHeight(1),
-          child: Divider(height: 1, color: washi.hairline),
+          preferredSize: Size.fromHeight(allSessions.isEmpty ? 1 : 58),
+          child: Column(
+            children: [
+              if (allSessions.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsetsDirectional.fromSTEB(16, 0, 16, 10),
+                  child: TextField(
+                    decoration: const InputDecoration(
+                      isDense: true,
+                      prefixIcon: Icon(Icons.search_rounded, size: 18),
+                      hintText: 'Search transcripts (Japanese, English, speakers, summary)...',
+                    ),
+                    onChanged: (v) => setState(() => _searchQuery = v),
+                  ),
+                ),
+              Divider(height: 1, color: washi.hairline),
+            ],
+          ),
         ),
       ),
       body: sessions.isEmpty
@@ -176,7 +210,7 @@ class _SessionList extends StatelessWidget {
                         ),
                         const SizedBox(height: 3),
                         Text(
-                          '${s.turns.length} turns  ·  ${s.speakerCount} speakers',
+                          '${s.turns.length} turns  ·  ${s.speakerCount} speakers${s.isEnhanced ? '  ·  Enhanced' : ''}',
                           style: Theme.of(context).textTheme.labelSmall,
                         ),
                       ],

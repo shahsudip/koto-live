@@ -1,6 +1,6 @@
 /// Single source of truth for Koto Live version metadata and release repo coordinates.
 abstract final class AppVersion {
-  static const String current = '1.3.0';
+  static const String current = '1.4.0';
   static const String releasesRepo = 'shahsudip/koto-live-releases';
   static const String latestReleaseApi =
       'https://api.github.com/repos/$releasesRepo/releases/latest';
@@ -8,12 +8,12 @@ abstract final class AppVersion {
       'https://github.com/$releasesRepo/releases/latest';
 
   static const String whatsNewCurrent = '''
-- Neural Silero VAD (ONNX, 0.6 MB local CPU) filters out drama BGM, keyboard clicks, and room noise while catching soft human speech
-- Faster, more reliable live audio API (thinkingLevel: LOW, 45s timeout, auto-retry, dialogue-over-BGM prompt)
-- Soft & distant voice 12x (+21.5 dB) speech gain boost + 0.4s continuous speech overlap
-- Transparent, draggable Mini-Caption Overlay + 15+ languages + 1-click Auto-Updater''';
+- High-Accuracy 2-Step Engine: dedicated gemini-3.5-transcribe verbatim hearing (handles regional dialects like Kansai-ben) + contextual natural translation
+- Whisper-inspired repetition & hallucination guard with automatic temperature fallback
+- Full original audio recording (.wav) + Background Studio Enhancement pass on Stop (25s overlapping windows, zero skipped lines)
+- Full-text Search Bar in Saved Sessions + auto-export of .txt/.srt/.wav to Documents/KotoLive/Sessions''';
 
-  /// Returns true when [remoteTag] (e.g. `v1.4.0`) is strictly newer than [localVersion].
+  /// Returns true when [remoteTag] (e.g. `v1.5.0`) is strictly newer than [localVersion].
   static bool isNewer(String remoteTag, {String localVersion = current}) {
     final remote = _parseParts(remoteTag);
     final local = _parseParts(localVersion);
@@ -26,13 +26,7 @@ abstract final class AppVersion {
   }
 
   static List<int> _parseParts(String raw) {
-    final cleaned = raw
-        .trim()
-        .replaceFirst(RegExp('^[vV]'), '')
-        .split('+')
-        .first
-        .split('-')
-        .first;
+    final cleaned = raw.trim().replaceFirst(RegExp('^[vV]'), '').split('+').first.split('-').first;
     final segments = cleaned.split('.');
     return List<int>.generate(3, (i) {
       if (i >= segments.length) return 0;

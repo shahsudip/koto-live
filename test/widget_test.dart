@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:koto_live/app.dart';
 import 'package:koto_live/core/app_version.dart';
+import 'package:koto_live/core/utils/hallucination_guard.dart';
 import 'package:koto_live/features/live_session/data/audio_recorder_service.dart';
 import 'package:koto_live/features/live_session/data/gemini_translator_service.dart';
 import 'package:koto_live/features/sessions/domain/conversation_turn.dart';
@@ -86,10 +87,26 @@ void main() {
     });
 
     test('AppVersion.isNewer compares semantic versions accurately', () {
-      expect(AppVersion.isNewer('v1.4.0'), isTrue);
+      expect(AppVersion.isNewer('v1.5.0'), isTrue);
       expect(AppVersion.isNewer('v2.0.0', localVersion: '1.9.9'), isTrue);
-      expect(AppVersion.isNewer('v1.3.0'), isFalse);
-      expect(AppVersion.isNewer('v1.2.9'), isFalse);
+      expect(AppVersion.isNewer('v1.4.0'), isFalse);
+      expect(AppVersion.isNewer('v1.3.9'), isFalse);
+    });
+
+    test('HallucinationGuard detects repetitive loops while allowing normal speech', () {
+      expect(
+        HallucinationGuard.isRepetitiveHallucination(
+          'The coming era will be even more so. The coming era will be even more so. '
+          'The coming era will be even more so. The coming era will be even more so.',
+        ),
+        isTrue,
+      );
+      expect(
+        HallucinationGuard.isRepetitiveHallucination(
+          'What the heck, I am really in a bind here. I have been telling you since yesterday!',
+        ),
+        isFalse,
+      );
     });
 
     test('PcmVadChunker catches soft quiet speech and boosts gain without triggering on silence', () {

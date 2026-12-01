@@ -1,8 +1,12 @@
 import 'dart:async';
+import 'dart:math' as math;
+import 'dart:typed_data';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:koto_live/core/result/result.dart';
 import 'package:koto_live/core/services/clock_provider.dart';
+import 'package:koto_live/core/services/session_file_store_web.dart'
+    if (dart.library.io) 'package:koto_live/core/services/session_file_store_io.dart';
 import 'package:koto_live/features/live_session/data/audio_recorder_service.dart';
 import 'package:koto_live/features/live_session/data/gemini_translator_service.dart';
 import 'package:koto_live/features/live_session/presentation/live_session_state.dart';
@@ -133,11 +137,12 @@ class LiveSessionNotifier extends Notifier<LiveSessionState> {
     );
 
     await ref.read(audioCaptureServiceProvider).stop();
+    final fullPcm = ref.read(audioCaptureServiceProvider).takeRecordedPcm();
     await _drainQueue();
     _cleanupStreams();
     if (!ref.mounted) return;
 
-    if (state.turns.isEmpty) {
+    if (state.turns.isEmpty && (fullPcm == null || fullPcm.length < 16000)) {
       state = state.copyWith(
         isSaving: false,
         statusMessage: 'Stopped. No speech was detected.',
@@ -147,12 +152,14 @@ class LiveSessionNotifier extends Notifier<LiveSessionState> {
 
     final settings = ref.read(settingsProvider).settings;
     var summary = '';
-    final summaryRes = await ref.read(translatorServiceProvider).summarizeConversation(
-          turns: state.turns,
-          settings: settings,
-        );
-    if (summaryRes case Ok(:final value)) {
-      summary = value;
+    if (state.turns.isNotEmpty) {
+      final summaryRes = await ref.read(translatorServiceProvider).summarizeConversation(
+            turns: state.turns,
+            settings: settings,
+          );
+      if (summaryRes case Ok(:final value)) {
+        summary = value;
+      }
     }
     if (!ref.mounted) return;
 
@@ -162,20 +169,125 @@ class LiveSessionNotifier extends Notifier<LiveSessionState> {
     final mm = now.minute.toString().padLeft(2, '0');
     final title = 'Session ${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')} $hh:$mm';
 
-    final session = MeetingSession(
+    final fullWav = (fullPcm != null && fullPcm.length > 3200)
+        ? PcmVadChunker.encodeWav(fullPcm)
+        : null;
+
+    var session = MeetingSession(
       id: id,
       title: title,
       createdAt: now,
       turns: state.turns,
       summary: summary,
     );
+    final savedFolder = await saveSessionFilesToDisk(
+      session: session,
+      originalWavBytes: fullWav,
+    );
+    if (savedFolder != null) {
+      session = session.copyWith(savedFolderPath: savedFolder);
+    }
     await ref.read(sessionsProvider.notifier).saveSession(session);
     if (!ref.mounted) return;
+
+    // Launch non-blocking Background Studio Enhancement pass over the uncut recording
+    if (settings.highAccuracyMode && fullPcm != null && fullPcm.length >= 32000) {
+      state = state.copyWith(
+        isSaving: false,
+        statusMessage: 'Saved "$title". Enhancing accuracy from original audio in background...',
+      );
+      unawaited(_enhanceInBackground(session: session, fullPcm: fullPcm));
+      return;
+    }
 
     state = state.copyWith(
       isSaving: false,
       statusMessage: 'Saved "$title" to Archive (${state.turns.length} speaker turns).',
     );
+  }
+
+  /// Processes the complete uncut original PCM audio in 25-second overlapping windows
+  /// (zero VAD dropping) and upgrades the saved session in Archive automatically.
+  Future<void> _enhanceInBackground({
+    required MeetingSession session,
+    required Uint8List fullPcm,
+  }) async {
+    try {
+      const bytesPerSec = 16000 * 2;
+      const windowBytes = bytesPerSec * 25;
+      const stepBytes = bytesPerSec * 23; // 2s overlap for unbroken sentences
+
+      final enhancedTurns = <ConversationTurn>[];
+      final speakers = <String>[];
+      final contextLines = <String>[];
+
+      for (var offset = 0; offset < fullPcm.length; offset += stepBytes) {
+        if (!ref.mounted) return;
+        final end = math.min(offset + windowBytes, fullPcm.length);
+        if (end - offset < bytesPerSec) break;
+
+        final slice = Uint8List.sublistView(fullPcm, offset, end);
+        var peakAbs = 0.0;
+        final bd = ByteData.sublistView(slice);
+        final count = slice.length ~/ 2;
+        for (var i = 0; i < count; i++) {
+          final a = (bd.getInt16(i * 2, Endian.little) / 32768.0).abs();
+          if (a > peakAbs) peakAbs = a;
+        }
+        if (peakAbs < 0.006) continue;
+
+        final boosted = PcmVadChunker.normalizeSoftSpeech(slice, peakAbs: peakAbs);
+        final wav = PcmVadChunker.encodeWav(boosted);
+        final res = await ref.read(translatorServiceProvider).translateAudioChunk(
+              wavBytes: wav,
+              startSec: offset / bytesPerSec,
+              endSec: end / bytesPerSec,
+              settings: ref.read(settingsProvider).settings,
+              knownSpeakers: List<String>.unmodifiable(speakers),
+              recentContext: List<String>.unmodifiable(contextLines),
+            );
+        if (!ref.mounted) return;
+        if (res case Ok(:final value)) {
+          for (final t in value) {
+            if (!speakers.contains(t.speaker)) speakers.add(t.speaker);
+            contextLines.add('[${t.speaker}] ${t.enText}');
+            if (contextLines.length > 6) contextLines.removeAt(0);
+          }
+          final merged = TranscriptFormatter.appendMergingSpeaker(enhancedTurns, value);
+          enhancedTurns
+            ..clear()
+            ..addAll(merged);
+        }
+      }
+
+      if (enhancedTurns.isEmpty || !ref.mounted) return;
+
+      var enhancedSummary = session.summary;
+      final sumRes = await ref.read(translatorServiceProvider).summarizeConversation(
+            turns: enhancedTurns,
+            settings: ref.read(settingsProvider).settings,
+          );
+      if (sumRes case Ok(:final value) when value.isNotEmpty) {
+        enhancedSummary = value;
+      }
+      if (!ref.mounted) return;
+
+      final upgraded = session.copyWith(
+        turns: List<ConversationTurn>.unmodifiable(enhancedTurns),
+        summary: enhancedSummary,
+        isEnhanced: true,
+      );
+      await saveSessionFilesToDisk(session: upgraded);
+      await ref.read(sessionsProvider.notifier).saveSession(upgraded);
+      if (!ref.mounted) return;
+
+      state = state.copyWith(
+        turns: state.isRecording ? state.turns : upgraded.turns,
+        statusMessage: 'Studio Enhancement complete for "${session.title}"!',
+      );
+    } on Object {
+      // Never fail silently into a crash; live draft is already safely archived.
+    }
   }
 
   Future<void> _drainQueue() async {
