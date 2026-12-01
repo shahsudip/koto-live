@@ -40,9 +40,10 @@ class _LiveWaveformViewState extends State<LiveWaveformView> {
     final clamped = widget.level.clamp(0.0, 1.0);
     // Boost visual responsiveness for normal conversational volume.
     final visual = math.pow(clamped, 0.62).toDouble().clamp(0.10, 1.0);
-    _samples
-      ..removeAt(0)
-      ..add(visual);
+    for (var i = 0; i < _barCount - 1; i++) {
+      _samples[i] = _samples[i + 1];
+    }
+    _samples[_barCount - 1] = visual;
   }
 
   @override
