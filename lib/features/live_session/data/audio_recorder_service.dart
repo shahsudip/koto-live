@@ -1,0 +1,297 @@
+import 'dart:async';
+import 'dart:math' as math;
+import 'dart:typed_data';
+
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:koto_live/core/result/result.dart';
+import 'package:record/record.dart';
+
+/// A segmented speech utterance ready for translation.
+class CapturedAudioChunk {
+  const CapturedAudioChunk({
+    required this.startSec,
+    required this.endSec,
+    required this.wavBytes,
+  });
+
+  final double startSec;
+  final double endSec;
+  final Uint8List wavBytes;
+}
+
+/// Selectable input audio device metadata.
+class AudioInputOption {
+  const AudioInputOption({required this.id, required this.label});
+
+  final String id;
+  final String label;
+}
+
+/// Injectable audio capture seam (faked in tests).
+abstract interface class AudioCaptureService {
+  Stream<CapturedAudioChunk> get chunks;
+  Stream<double> get levels;
+
+  Future<List<AudioInputOption>> listInputDevices();
+
+  Future<Result<void, AudioCaptureFailure>> start({String? deviceId});
+  Future<void> setPaused({required bool paused});
+  Future<void> stop();
+  Future<void> dispose();
+}
+
+/// Pure Dart 16 kHz PCM16 energy VAD chunker and RIFF WAV encoder.
+class PcmVadChunker {
+  PcmVadChunker({
+    this.sampleRate = 16000,
+    this.silenceSec = 0.85,
+    this.maxChunkSec = 10.0,
+    this.minSpeechSec = 0.55,
+    this.rmsThreshold = 0.015,
+  });
+
+  final int sampleRate;
+  final double silenceSec;
+  final double maxChunkSec;
+  final double minSpeechSec;
+  final double rmsThreshold;
+
+  final List<int> _activeBytes = [];
+  final List<int> _preRollBytes = [];
+  bool _inSpeech = false;
+  double _speechStartSec = 0;
+  int _silenceSamples = 0;
+
+  int get _preRollMaxBytes => (sampleRate * 0.25).round() * 2;
+
+  /// Returns (rmsNormalized 0..1, optional completed WAV chunk).
+  (double, CapturedAudioChunk?) feedPcm16(Uint8List pcmBytes, double nowSec) {
+    final sampleCount = pcmBytes.length ~/ 2;
+    if (sampleCount == 0) return (0, null);
+
+    final bd = ByteData.sublistView(pcmBytes);
+    var sumSq = 0.0;
+    for (var i = 0; i < sampleCount; i++) {
+      final s = bd.getInt16(i * 2, Endian.little) / 32768.0;
+      sumSq += s * s;
+    }
+    final rms = math.sqrt(sumSq / sampleCount);
+    final normalizedLevel = (rms * 7.5).clamp(0.0, 1.0);
+    final isVoiced = rms >= rmsThreshold;
+    final durationSec = sampleCount / sampleRate;
+
+    if (!_inSpeech) {
+      if (isVoiced) {
+        _inSpeech = true;
+        final preSec = (_preRollBytes.length / 2) / sampleRate;
+        _speechStartSec = math.max(0, nowSec - durationSec - preSec);
+        _activeBytes
+          ..clear()
+          ..addAll(_preRollBytes)
+          ..addAll(pcmBytes);
+        _preRollBytes.clear();
+        _silenceSamples = 0;
+      } else {
+        _preRollBytes.addAll(pcmBytes);
+        if (_preRollBytes.length > _preRollMaxBytes) {
+          _preRollBytes.removeRange(0, _preRollBytes.length - _preRollMaxBytes);
+        }
+      }
+      return (normalizedLevel, null);
+    }
+
+    _activeBytes.addAll(pcmBytes);
+    if (isVoiced) {
+      _silenceSamples = 0;
+    } else {
+      _silenceSamples += sampleCount;
+    }
+
+    final activeSec = (_activeBytes.length / 2) / sampleRate;
+    final curSilenceSec = _silenceSamples / sampleRate;
+    if (curSilenceSec >= silenceSec || activeSec >= maxChunkSec) {
+      return (normalizedLevel, _emit(nowSec));
+    }
+    return (normalizedLevel, null);
+  }
+
+  CapturedAudioChunk? flush(double nowSec) {
+    if (!_inSpeech) return null;
+    return _emit(nowSec);
+  }
+
+  CapturedAudioChunk? _emit(double endSec) {
+    final pcm = Uint8List.fromList(_activeBytes);
+    final start = _speechStartSec;
+    _activeBytes.clear();
+    _silenceSamples = 0;
+    _inSpeech = false;
+
+    final durationSec = (pcm.length / 2) / sampleRate;
+    if (durationSec < minSpeechSec) return null;
+
+    return CapturedAudioChunk(
+      startSec: start,
+      endSec: endSec,
+      wavBytes: encodeWav(pcm, sampleRate: sampleRate),
+    );
+  }
+
+  /// Wraps raw 16-bit mono little-endian PCM bytes with a standard 44-byte RIFF WAV header.
+  static Uint8List encodeWav(Uint8List pcm16Mono, {int sampleRate = 16000}) {
+    final dataLen = pcm16Mono.length;
+    final header = ByteData(44)
+      ..setUint32(0, 0x52494646) // 'RIFF'
+      ..setUint32(4, 36 + dataLen, Endian.little)
+      ..setUint32(8, 0x57415645) // 'WAVE'
+      ..setUint32(12, 0x666D7420) // 'fmt '
+      ..setUint32(16, 16, Endian.little)
+      ..setUint16(20, 1, Endian.little) // PCM
+      ..setUint16(22, 1, Endian.little) // Mono
+      ..setUint32(24, sampleRate, Endian.little)
+      ..setUint32(28, sampleRate * 2, Endian.little) // Byte rate
+      ..setUint16(32, 2, Endian.little) // Block align
+      ..setUint16(34, 16, Endian.little) // Bits per sample
+      ..setUint32(36, 0x64617461) // 'data'
+      ..setUint32(40, dataLen, Endian.little);
+
+    final out = Uint8List(44 + dataLen)
+      ..setRange(0, 44, header.buffer.asUint8List())
+      ..setRange(44, 44 + dataLen, pcm16Mono);
+    return out;
+  }
+}
+
+/// Cross-platform audio recorder backed by `package:record` (Windows, Web, Android).
+class RecordAudioCaptureService implements AudioCaptureService {
+  final AudioRecorder _recorder = AudioRecorder();
+  final StreamController<CapturedAudioChunk> _chunkCtrl =
+      StreamController<CapturedAudioChunk>.broadcast();
+  final StreamController<double> _levelCtrl =
+      StreamController<double>.broadcast();
+
+  StreamSubscription<Uint8List>? _pcmSub;
+  PcmVadChunker _vad = PcmVadChunker();
+  Stopwatch? _stopwatch;
+  bool _paused = false;
+
+  @override
+  Stream<CapturedAudioChunk> get chunks => _chunkCtrl.stream;
+
+  @override
+  Stream<double> get levels => _levelCtrl.stream;
+
+  @override
+  Future<List<AudioInputOption>> listInputDevices() async {
+    try {
+      final devices = await _recorder.listInputDevices();
+      return devices
+          .map((d) => AudioInputOption(id: d.id, label: d.label))
+          .toList(growable: false);
+    } on Exception {
+      return const [];
+    }
+  }
+
+  @override
+  Future<Result<void, AudioCaptureFailure>> start({String? deviceId}) async {
+    try {
+      final hasPerm = await _recorder.hasPermission();
+      if (!hasPerm) {
+        return const Err(
+          AudioCaptureFailure(
+            code: 'permission_denied',
+            message: 'Microphone permission was denied. Allow audio access and try again.',
+          ),
+        );
+      }
+
+      InputDevice? selectedDevice;
+      if (deviceId != null && deviceId.isNotEmpty) {
+        final devices = await _recorder.listInputDevices();
+        for (final d in devices) {
+          if (d.id == deviceId) {
+            selectedDevice = d;
+            break;
+          }
+        }
+      }
+
+      _vad = PcmVadChunker();
+      _paused = false;
+      _stopwatch = Stopwatch()..start();
+
+      final stream = await _recorder.startStream(
+        RecordConfig(
+          encoder: AudioEncoder.pcm16bits,
+          sampleRate: 16000,
+          numChannels: 1,
+          device: selectedDevice,
+        ),
+      );
+
+      _pcmSub = stream.listen(
+        (pcmBytes) {
+          if (_paused) {
+            _levelCtrl.add(0);
+            return;
+          }
+          final nowSec = (_stopwatch?.elapsedMilliseconds ?? 0) / 1000.0;
+          final (level, chunk) = _vad.feedPcm16(pcmBytes, nowSec);
+          _levelCtrl.add(level);
+          if (chunk != null) {
+            _chunkCtrl.add(chunk);
+          }
+        },
+        onError: (Object _) {
+          _levelCtrl.add(0);
+        },
+      );
+      return const Ok(null);
+    } on Exception catch (e) {
+      return Err(
+        AudioCaptureFailure(
+          code: 'start_failed',
+          message: 'Could not start audio capture: $e',
+        ),
+      );
+    }
+  }
+
+  @override
+  Future<void> setPaused({required bool paused}) async {
+    _paused = paused;
+    if (paused) _levelCtrl.add(0);
+  }
+
+  @override
+  Future<void> stop() async {
+    await _pcmSub?.cancel();
+    _pcmSub = null;
+    final nowSec = (_stopwatch?.elapsedMilliseconds ?? 0) / 1000.0;
+    final tail = _vad.flush(nowSec);
+    if (tail != null) _chunkCtrl.add(tail);
+    _stopwatch?.stop();
+    _stopwatch = null;
+    _levelCtrl.add(0);
+    if (await _recorder.isRecording()) {
+      await _recorder.stop();
+    }
+  }
+
+  @override
+  Future<void> dispose() async {
+    await stop();
+    await _recorder.dispose();
+    await _chunkCtrl.close();
+    await _levelCtrl.close();
+  }
+}
+
+final audioCaptureServiceProvider = Provider<AudioCaptureService>((ref) {
+  final service = RecordAudioCaptureService();
+  ref.onDispose(() {
+    unawaited(service.dispose());
+  });
+  return service;
+});

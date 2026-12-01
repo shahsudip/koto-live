@@ -1,0 +1,111 @@
+import 'dart:typed_data';
+
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:koto_live/app.dart';
+import 'package:koto_live/features/live_session/data/audio_recorder_service.dart';
+import 'package:koto_live/features/live_session/data/gemini_translator_service.dart';
+import 'package:koto_live/features/sessions/domain/conversation_turn.dart';
+import 'package:koto_live/features/settings/data/settings_repository.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+void main() {
+  group('TranscriptFormatter', () {
+    test('merges consecutive same-speaker turns and splits on new speaker', () {
+      const incoming = [
+        ConversationTurn(
+          speaker: 'Speaker 1',
+          startSec: 26,
+          endSec: 28,
+          jpText: '\u7b2c1\u554f\u3002',
+          enText: 'Question 1.',
+        ),
+        ConversationTurn(
+          speaker: 'Speaker 1',
+          startSec: 28,
+          endSec: 30,
+          jpText: '\u7d4c\u6e08\u6210\u9577\u3092',
+          enText: 'Economic growth',
+        ),
+        ConversationTurn(
+          speaker: 'Speaker 1',
+          startSec: 30,
+          endSec: 32,
+          jpText: '\u3059\u308b\u653f\u7b56\u304c\u767a\u8868\u3055\u308c\u305f\u3002',
+          enText: 'policies were announced.',
+        ),
+        ConversationTurn(
+          speaker: 'Speaker 2',
+          startSec: 33,
+          endSec: 36,
+          jpText: '\u627f\u77e5\u3057\u307e\u3057\u305f\u3002',
+          enText: 'Understood.',
+        ),
+      ];
+
+      final merged = TranscriptFormatter.appendMergingSpeaker(const [], incoming);
+      expect(merged.length, 2);
+      expect(merged.first.speaker, 'Speaker 1');
+      expect(
+        merged.first.enText,
+        'Question 1. Economic growth policies were announced.',
+      );
+      expect(
+        merged.first.jpText,
+        '\u7b2c1\u554f\u3002\u7d4c\u6e08\u6210\u9577\u3092\u3059\u308b\u653f\u7b56\u304c\u767a\u8868\u3055\u308c\u305f\u3002',
+      );
+      expect(merged.last.speaker, 'Speaker 2');
+      expect(merged.last.enText, 'Understood.');
+    });
+
+    test('parses multi-speaker Gemini JSON cleanly', () {
+      const sample = r'''
+```json
+{"has_speech": true, "turns": [
+  {"speaker": "Speaker 1", "jp": "\u304a\u306f\u3088\u3046\u3054\u3056\u3044\u307e\u3059", "en": "Good morning."},
+  {"speaker": "Speaker 2", "jp": "\u3088\u308d\u3057\u304f\u304a\u9858\u3044\u3057\u307e\u3059", "en": "Nice to meet you."}
+]}
+```''';
+      final turns = GeminiTranslatorService.parseTurnsJson(
+        sample,
+        startSec: 1,
+        endSec: 4,
+      );
+      expect(turns.length, 2);
+      expect(turns[0].speaker, 'Speaker 1');
+      expect(turns[1].speaker, 'Speaker 2');
+    });
+
+    test('encodes valid 44-byte RIFF WAV header for 16kHz mono PCM16', () {
+      final pcm = Uint8List(3200);
+      final wav = PcmVadChunker.encodeWav(pcm);
+      expect(wav.length, 44 + 3200);
+      expect(String.fromCharCodes(wav.sublist(0, 4)), 'RIFF');
+      expect(String.fromCharCodes(wav.sublist(8, 12)), 'WAVE');
+    });
+  });
+
+  testWidgets('KotoLiveApp renders Washi Live Studio and navigates to Settings', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          sharedPreferencesProvider.overrideWithValue(prefs),
+        ],
+        child: const KotoLiveApp(),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Koto Live Studio'), findsOneWidget);
+    expect(find.text('Start Listening'), findsOneWidget);
+
+    await tester.tap(find.text('Settings'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Translation Engine'), findsOneWidget);
+    expect(find.text('Use Vertex AI (Google Cloud Credits)'), findsOneWidget);
+  });
+}
