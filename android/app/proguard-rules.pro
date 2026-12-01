@@ -12,3 +12,7 @@
 }
 -keep class com.k2fsa.sherpa.onnx.** { *; }
 -keep class com.llfbandit.record.** { *; }
+-dontwarn com.google.android.play.core.**
+
+# Flutter deferred components optional Play Core references
+-dontwarn com.google.android.play.core.**

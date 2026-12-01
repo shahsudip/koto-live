@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:koto_live/core/app_version.dart';
+import 'package:koto_live/core/services/app_permission_service.dart';
 import 'package:koto_live/core/services/app_update_service.dart';
 import 'package:koto_live/core/theme/washi_tokens.dart';
 import 'package:koto_live/features/settings/domain/api_key_inspector.dart';
@@ -302,7 +303,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                       initialValue: _model,
                       decoration: const InputDecoration(labelText: 'Model'),
                       items: AppSettings.supportedModels
-                          .map((m) => DropdownMenuItem(value: m, child: Text(m)))
+                          .map(
+                            (m) => DropdownMenuItem(value: m, child: Text(m)),
+                          )
                           .toList(growable: false),
                       onChanged: (val) {
                         if (val != null) setState(() => _model = val);
@@ -319,7 +322,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                           label: const Text('Save Settings'),
                         ),
                         OutlinedButton.icon(
-                          onPressed: (state.isTestingKey ||
+                          onPressed:
+                              (state.isTestingKey ||
                                   !_inspection.canAttemptCall)
                               ? null
                               : () {
@@ -339,7 +343,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                                 )
                               : const Icon(Icons.bolt_rounded, size: 18),
                           label: Text(
-                            state.isTestingKey ? 'Testing...' : 'Test Connection',
+                            state.isTestingKey
+                                ? 'Testing...'
+                                : 'Test Connection',
                           ),
                         ),
                       ],
@@ -365,9 +371,11 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                       value: settings.highAccuracyMode,
                       onChanged: (v) {
                         unawaited(
-                          ref.read(settingsProvider.notifier).updateSettings(
-                            settings.copyWith(highAccuracyMode: v),
-                          ),
+                          ref
+                              .read(settingsProvider.notifier)
+                              .updateSettings(
+                                settings.copyWith(highAccuracyMode: v),
+                              ),
                         );
                       },
                     ),
@@ -394,10 +402,11 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                         ),
                         child: Text(
                           '$_glossaryTermCount term${_glossaryTermCount == 1 ? '' : 's'}',
-                          style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                            color: washi.inkPrimary,
-                            fontWeight: FontWeight.w600,
-                          ),
+                          style: Theme.of(context).textTheme.labelSmall
+                              ?.copyWith(
+                                color: washi.inkPrimary,
+                                fontWeight: FontWeight.w600,
+                              ),
                         ),
                       )
                     : null,
@@ -427,7 +436,10 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                         segments: const [
                           ButtonSegment(
                             value: ThemeMode.system,
-                            icon: Icon(Icons.brightness_auto_outlined, size: 16),
+                            icon: Icon(
+                              Icons.brightness_auto_outlined,
+                              size: 16,
+                            ),
                             label: Text('System'),
                           ),
                           ButtonSegment(
@@ -475,6 +487,76 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 ),
               ),
               const SizedBox(height: 16),
+
+              // 4.5 Mobile Permissions Section
+              Consumer(
+                builder: (context, ref, _) {
+                  final perm = ref.watch(appPermissionProvider);
+                  if (!perm.isMobileRuntime) return const SizedBox.shrink();
+                  return Padding(
+                    padding: const EdgeInsetsDirectional.only(bottom: 16),
+                    child: _SettingsSectionCard(
+                      icon: Icons.verified_user_outlined,
+                      title: 'App Permissions',
+                      subtitle:
+                          'Microphone is required for live translation. Storage saves .wav recordings and exports.',
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  'Microphone: ${perm.microphoneGranted ? "Allowed" : "Not Allowed"}',
+                                  style: Theme.of(context).textTheme.bodyMedium,
+                                ),
+                              ),
+                              Expanded(
+                                child: Text(
+                                  'Storage: ${perm.storageGranted ? "Allowed" : "Not Allowed"}',
+                                  style: Theme.of(context).textTheme.bodyMedium,
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 12),
+                          Wrap(
+                            spacing: 8,
+                            runSpacing: 8,
+                            children: [
+                              FilledButton.tonalIcon(
+                                onPressed: () {
+                                  unawaited(
+                                    ref
+                                        .read(appPermissionProvider.notifier)
+                                        .requestAll(),
+                                  );
+                                },
+                                icon: const Icon(Icons.mic_rounded, size: 18),
+                                label: const Text('Grant Permissions'),
+                              ),
+                              OutlinedButton.icon(
+                                onPressed: () {
+                                  unawaited(
+                                    ref
+                                        .read(appPermissionProvider.notifier)
+                                        .openSystemSettings(),
+                                  );
+                                },
+                                icon: const Icon(
+                                  Icons.settings_outlined,
+                                  size: 18,
+                                ),
+                                label: const Text('Open App Settings'),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                  );
+                },
+              ),
 
               // 5. About & Updates Section
               const _AboutAndUpdatesSection(),
@@ -574,9 +656,9 @@ class _TestResultBanner extends StatelessWidget {
           Expanded(
             child: Text(
               feedback,
-              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                color: washi.inkPrimary,
-              ),
+              style: Theme.of(
+                context,
+              ).textTheme.bodyMedium?.copyWith(color: washi.inkPrimary),
             ),
           ),
         ],
@@ -652,9 +734,9 @@ class _AboutAndUpdatesSection extends ConsumerWidget {
                   const SizedBox(height: 8),
                   SelectableText(
                     newer.whatsNew,
-                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                      color: washi.inkPrimary,
-                    ),
+                    style: Theme.of(
+                      context,
+                    ).textTheme.bodyMedium?.copyWith(color: washi.inkPrimary),
                   ),
                   const SizedBox(height: 12),
                   FilledButton.icon(
@@ -729,10 +811,11 @@ class _AboutAndUpdatesSection extends ConsumerWidget {
                         Expanded(
                           child: Text(
                             item,
-                            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                              color: washi.inkPrimary,
-                              fontSize: 13.5,
-                            ),
+                            style: Theme.of(context).textTheme.bodyMedium
+                                ?.copyWith(
+                                  color: washi.inkPrimary,
+                                  fontSize: 13.5,
+                                ),
                           ),
                         ),
                       ],
@@ -757,29 +840,29 @@ class _ApiKeyDiagnosisCard extends StatelessWidget {
     final washi = context.washi;
     final (accent, bg, icon, badge) = switch (inspection.severity) {
       ApiKeySeverity.ready => (
-          washi.success,
-          washi.successSoft,
-          Icons.check_circle_outline_rounded,
-          'READY',
-        ),
+        washi.success,
+        washi.successSoft,
+        Icons.check_circle_outline_rounded,
+        'READY',
+      ),
       ApiKeySeverity.info => (
-          washi.speakerInks[0],
-          washi.paper,
-          Icons.info_outline_rounded,
-          'INFO',
-        ),
+        washi.speakerInks[0],
+        washi.paper,
+        Icons.info_outline_rounded,
+        'INFO',
+      ),
       ApiKeySeverity.warning => (
-          washi.warning,
-          washi.warningSoft,
-          Icons.warning_amber_rounded,
-          'CHECK',
-        ),
+        washi.warning,
+        washi.warningSoft,
+        Icons.warning_amber_rounded,
+        'CHECK',
+      ),
       ApiKeySeverity.blocked => (
-          washi.vermilion,
-          washi.vermilionSoft,
-          Icons.error_outline_rounded,
-          'UNSUPPORTED',
-        ),
+        washi.vermilion,
+        washi.vermilionSoft,
+        Icons.error_outline_rounded,
+        'UNSUPPORTED',
+      ),
     };
 
     return Container(
@@ -817,7 +900,7 @@ class _ApiKeyDiagnosisCard extends StatelessWidget {
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
-                  '${inspection.providerLabel} — ${inspection.headline}',
+                  '${inspection.providerLabel} ? ${inspection.headline}',
                   style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                     color: washi.inkPrimary,
                     fontWeight: FontWeight.w600,
@@ -838,10 +921,9 @@ class _ApiKeyDiagnosisCard extends StatelessWidget {
             const SizedBox(height: 6),
             Text(
               'Tip: Extra prefix, quotes, or spaces will be cleaned automatically when you save.',
-              style: Theme.of(context)
-                  .textTheme
-                  .labelSmall
-                  ?.copyWith(color: accent),
+              style: Theme.of(
+                context,
+              ).textTheme.labelSmall?.copyWith(color: accent),
             ),
           ],
           if (inspection.steps.isNotEmpty) ...[

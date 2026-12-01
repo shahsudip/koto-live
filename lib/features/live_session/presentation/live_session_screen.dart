@@ -2,11 +2,13 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:koto_live/core/services/app_permission_service.dart';
 import 'package:koto_live/core/services/app_update_service.dart';
 import 'package:koto_live/core/services/text_export_service.dart';
 import 'package:koto_live/core/services/window_overlay_service.dart';
 import 'package:koto_live/core/theme/washi_tokens.dart';
 import 'package:koto_live/features/live_session/presentation/live_session_notifier.dart';
+import 'package:koto_live/features/live_session/presentation/widgets/permission_setup_sheet.dart';
 import 'package:koto_live/features/live_session/presentation/widgets/recorder_control_bar.dart';
 import 'package:koto_live/features/live_session/presentation/widgets/speaker_turn_row.dart';
 import 'package:koto_live/features/sessions/domain/conversation_turn.dart';
@@ -36,7 +38,30 @@ class _LiveSessionScreenState extends ConsumerState<LiveSessionScreen> {
             .read(appUpdateProvider.notifier)
             .checkForUpdates(silentIfUpToDate: true),
       );
+      unawaited(_checkInitialPermissions());
     });
+  }
+
+  Future<void> _checkInitialPermissions() async {
+    final perm = ref.read(appPermissionProvider);
+    if (!perm.isMobileRuntime || perm.promptedThisSession) return;
+    final status = await ref.read(permissionGatewayProvider).checkStatus();
+    if (!mounted) return;
+    if (!status.allRequiredGranted) {
+      ref.read(appPermissionProvider.notifier).markPrompted();
+      await PermissionSetupSheet.showIfNeeded(context, ref);
+    }
+  }
+
+  Future<void> _handleToggleRecord(bool isRecording) async {
+    final notifier = ref.read(liveSessionProvider.notifier);
+    if (isRecording) {
+      await notifier.stopAndSave();
+      return;
+    }
+    final ok = await PermissionSetupSheet.showIfNeeded(context, ref);
+    if (!mounted || !ok) return;
+    await notifier.startRecording();
   }
 
   @override
@@ -318,11 +343,7 @@ class _LiveSessionScreenState extends ConsumerState<LiveSessionScreen> {
               devices: live.inputDevices,
               selectedDeviceId: live.selectedDeviceId,
               onToggleRecord: () {
-                unawaited(
-                  live.isRecording
-                      ? notifier.stopAndSave()
-                      : notifier.startRecording(),
-                );
+                unawaited(_handleToggleRecord(live.isRecording));
               },
               onTogglePause: () {
                 unawaited(notifier.togglePause());
@@ -756,11 +777,13 @@ class _EmptyStudioState extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final washi = context.washi;
-    return Padding(
-      padding: const EdgeInsetsDirectional.all(32),
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
+    return Center(
+      child: SingleChildScrollView(
+        padding: const EdgeInsetsDirectional.all(24),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          mainAxisSize: MainAxisSize.min,
+          children: [
           Container(
             width: 52,
             height: 52,
@@ -802,6 +825,7 @@ class _EmptyStudioState extends StatelessWidget {
             ),
           ],
         ],
+        ),
       ),
     );
   }

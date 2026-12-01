@@ -1,8 +1,12 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:koto_live/core/layout/window_size_class.dart';
 import 'package:koto_live/core/theme/washi_tokens.dart';
 import 'package:koto_live/features/live_session/data/audio_recorder_service.dart';
+import 'package:koto_live/features/live_session/presentation/widgets/live_waveform_view.dart';
 
 /// Adaptive native recorder dock:
 /// - Medium/Expanded/Large (`>= 600px`): studio transport bar with timer, VU meter, and input picker.
@@ -258,126 +262,130 @@ class _MobileRecorderDock extends StatelessWidget {
           ),
         ],
       ),
-      child: SafeArea(
-        top: false,
-        child: Padding(
-          padding: const EdgeInsetsDirectional.fromSTEB(20, 12, 20, 16),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  _SymmetricVuMeter(level: activeLevel, barCount: 22),
-                  if (isRecording) ...[
-                    const SizedBox(width: 12),
-                    _ElapsedClockPill(
-                      label: elapsedLabel,
-                      isPaused: isPaused,
-                    ),
-                  ],
-                ],
-              ),
-              const SizedBox(height: 14),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                children: [
-                  _DockCircleButton(
-                    icon: Icons.history_rounded,
-                    label: 'Sessions',
-                    onPressed: onOpenSessions,
+      child: Padding(
+        padding: const EdgeInsetsDirectional.fromSTEB(20, 12, 20, 14),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: LiveWaveformView(
+                    level: activeLevel,
+                    isRecording: isRecording,
+                    isPaused: isPaused,
                   ),
-                  Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Semantics(
-                        button: true,
-                        label: isRecording ? 'Stop & Enhance' : 'Start Listening',
-                        child: Material(
-                          color: Colors.transparent,
-                          shape: const CircleBorder(),
-                          child: InkWell(
-                            customBorder: const CircleBorder(),
-                            onTap: isSaving ? null : onToggleRecord,
+                ),
+                if (isRecording) ...[
+                  const SizedBox(width: 12),
+                  _ElapsedClockPill(
+                    label: elapsedLabel,
+                    isPaused: isPaused,
+                  ),
+                ],
+              ],
+            ),
+            const SizedBox(height: 12),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+              children: [
+                SizedBox(
+                  width: 64,
+                  child: isRecording
+                      ? _DockCircleButton(
+                          icon: isPaused
+                              ? Icons.play_arrow_rounded
+                              : Icons.pause_rounded,
+                          label: isPaused ? 'Resume' : 'Pause',
+                          onPressed: () {
+                            unawaited(HapticFeedback.selectionClick());
+                            onTogglePause();
+                          },
+                        )
+                      : const SizedBox.shrink(),
+                ),
+                Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Semantics(
+                      button: true,
+                      label: isRecording ? 'Stop & Enhance' : 'Start Listening',
+                      child: Material(
+                        color: Colors.transparent,
+                        shape: const CircleBorder(),
+                        child: InkWell(
+                          customBorder: const CircleBorder(),
+                          onTap: isSaving
+                              ? null
+                              : () {
+                                  unawaited(HapticFeedback.mediumImpact());
+                                  onToggleRecord();
+                                },
+                          child: AnimatedContainer(
+                            duration: motion.resolve(context, motion.medium),
+                            curve: motion.standardCurve,
+                            width: 68,
+                            height: 68,
+                            padding: const EdgeInsetsDirectional.all(4),
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              border: Border.all(
+                                color: isRecording
+                                    ? washi.vermilion
+                                    : washi.vermilion.withValues(alpha: 0.35),
+                                width: isRecording ? 2.5 : 1.5,
+                              ),
+                            ),
                             child: AnimatedContainer(
                               duration: motion.resolve(context, motion.medium),
                               curve: motion.standardCurve,
-                              width: 70,
-                              height: 70,
-                              padding: const EdgeInsetsDirectional.all(4),
                               decoration: BoxDecoration(
                                 shape: BoxShape.circle,
-                                border: Border.all(
-                                  color: isRecording
-                                      ? washi.vermilion
-                                      : washi.vermilion.withValues(alpha: 0.35),
-                                  width: isRecording ? 2.5 : 1.5,
-                                ),
+                                color: isRecording
+                                    ? washi.vermilionSoft
+                                    : washi.vermilion,
                               ),
-                              child: AnimatedContainer(
-                                duration: motion.resolve(context, motion.medium),
-                                curve: motion.standardCurve,
-                                decoration: BoxDecoration(
-                                  shape: BoxShape.circle,
-                                  color: isRecording
-                                      ? washi.vermilionSoft
-                                      : washi.vermilion,
-                                ),
-                                child: Center(
-                                  child: isSaving
-                                      ? SizedBox(
-                                          width: 22,
-                                          height: 22,
-                                          child: CircularProgressIndicator(
-                                            strokeWidth: 2.2,
-                                            color: washi.vermilion,
-                                          ),
-                                        )
-                                      : Icon(
-                                          isRecording
-                                              ? Icons.stop_rounded
-                                              : Icons.mic_rounded,
-                                          size: 30,
-                                          color: isRecording
-                                              ? washi.vermilion
-                                              : Colors.white,
+                              child: Center(
+                                child: isSaving
+                                    ? SizedBox(
+                                        width: 22,
+                                        height: 22,
+                                        child: CircularProgressIndicator(
+                                          strokeWidth: 2.2,
+                                          color: washi.vermilion,
                                         ),
-                                ),
+                                      )
+                                    : Icon(
+                                        isRecording
+                                            ? Icons.stop_rounded
+                                            : Icons.mic_rounded,
+                                        size: 30,
+                                        color: isRecording
+                                            ? washi.vermilion
+                                            : Colors.white,
+                                      ),
                               ),
                             ),
                           ),
                         ),
                       ),
-                      const SizedBox(height: 6),
-                      Text(
-                        isSaving
-                            ? 'Saving'
-                            : (isRecording ? 'Stop' : 'Listen'),
-                        style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                          color: isRecording ? washi.vermilion : washi.inkSecondary,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                    ],
-                  ),
-                  if (isRecording)
-                    _DockCircleButton(
-                      icon: isPaused
-                          ? Icons.play_arrow_rounded
-                          : Icons.pause_rounded,
-                      label: isPaused ? 'Resume' : 'Pause',
-                      onPressed: onTogglePause,
-                    )
-                  else
-                    _DockCircleButton(
-                      icon: Icons.tune_rounded,
-                      label: 'Settings',
-                      onPressed: onOpenSettings,
                     ),
-                ],
-              ),
-            ],
-          ),
+                    const SizedBox(height: 6),
+                    Text(
+                      isSaving
+                          ? 'Saving'
+                          : (isRecording ? 'Stop' : 'Tap to Listen'),
+                      style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                        color: isRecording ? washi.vermilion : washi.inkSecondary,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(width: 64),
+              ],
+            ),
+          ],
         ),
       ),
     );

@@ -209,9 +209,10 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      if (size.width < 640) {
-        expect(find.byTooltip('Sessions'), findsOneWidget);
-        expect(find.byTooltip('Settings'), findsOneWidget);
+      if (size.width < 600) {
+        expect(find.text('Studio'), findsOneWidget);
+        expect(find.text('Recordings'), findsOneWidget);
+        expect(find.text('Tap to Listen'), findsOneWidget);
       } else {
         expect(find.text('Start Listening'), findsOneWidget);
         expect(find.byTooltip('Saved Sessions'), findsOneWidget);
