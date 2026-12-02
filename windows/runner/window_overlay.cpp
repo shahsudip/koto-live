@@ -96,8 +96,8 @@ void WindowOverlayChannel::SetMiniMode(bool enabled) {
     in_mini_mode_ = true;
   } else {
     SetWindowLong(hwnd_, GWL_STYLE, saved_style_);
-    const int w = std::max<int>(900, saved_rect_.right - saved_rect_.left);
-    const int h = std::max<int>(640, saved_rect_.bottom - saved_rect_.top);
+    const int w = std::max<int>(800, saved_rect_.right - saved_rect_.left);
+    const int h = std::max<int>(540, saved_rect_.bottom - saved_rect_.top);
     SetWindowPos(
         hwnd_,
         HWND_NOTOPMOST,

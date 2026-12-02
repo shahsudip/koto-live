@@ -9,12 +9,19 @@ import 'package:koto_live/core/theme/washi_tokens.dart';
 class PermissionSetupSheet extends ConsumerStatefulWidget {
   const PermissionSetupSheet({super.key});
 
-  static Future<bool> showIfNeeded(BuildContext context, WidgetRef ref) async {
+  static Future<bool> showIfNeeded(
+    BuildContext context,
+    WidgetRef ref, {
+    bool requireStorage = false,
+  }) async {
     final perm = ref.read(appPermissionProvider);
     if (!perm.isMobileRuntime) return true;
     final latest = await ref.read(permissionGatewayProvider).checkStatus();
     if (!context.mounted) return latest.microphoneGranted;
-    if (latest.microphoneGranted && latest.storageGranted) return true;
+    final ready = requireStorage
+        ? (latest.microphoneGranted && latest.storageGranted)
+        : latest.microphoneGranted;
+    if (ready) return true;
 
     final granted = await showModalBottomSheet<bool>(
       context: context,

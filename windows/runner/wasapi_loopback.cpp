@@ -173,106 +173,135 @@ void WasapiLoopbackChannel::CaptureLoop() {
   const HRESULT com_hr = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
   const bool com_owned = SUCCEEDED(com_hr);
 
-  IMMDeviceEnumerator* enumerator = nullptr;
-  IMMDevice* device = nullptr;
-  IAudioClient* audio_client = nullptr;
-  IAudioCaptureClient* capture_client = nullptr;
-  WAVEFORMATEX* mix_format = nullptr;
+  while (running_.load()) {
+    IMMDeviceEnumerator* enumerator = nullptr;
+    IMMDevice* device = nullptr;
+    IAudioClient* audio_client = nullptr;
+    IAudioCaptureClient* capture_client = nullptr;
+    WAVEFORMATEX* mix_format = nullptr;
+    bool device_invalidated = false;
 
-  do {
-    if (FAILED(CoCreateInstance(__uuidof(MMDeviceEnumerator), nullptr,
-                                CLSCTX_ALL, __uuidof(IMMDeviceEnumerator),
-                                reinterpret_cast<void**>(&enumerator)))) {
-      break;
-    }
-
-    if (FAILED(enumerator->GetDefaultAudioEndpoint(eRender, eConsole, &device))) {
-      break;
-    }
-
-    if (FAILED(device->Activate(__uuidof(IAudioClient), CLSCTX_ALL, nullptr,
-                                reinterpret_cast<void**>(&audio_client)))) {
-      break;
-    }
-
-    if (FAILED(audio_client->GetMixFormat(&mix_format))) {
-      break;
-    }
-
-    // 100 ms buffer in 100-nanosecond units
-    constexpr REFERENCE_TIME kBufferDuration = 1000000;
-    if (FAILED(audio_client->Initialize(AUDCLNT_SHAREMODE_SHARED,
-                                        AUDCLNT_STREAMFLAGS_LOOPBACK,
-                                        kBufferDuration, 0, mix_format,
-                                        nullptr))) {
-      break;
-    }
-
-    if (FAILED(audio_client->GetService(__uuidof(IAudioCaptureClient),
-                                        reinterpret_cast<void**>(&capture_client)))) {
-      break;
-    }
-
-    if (FAILED(audio_client->Start())) {
-      break;
-    }
-
-    std::vector<uint8_t> pcm_buf;
-    while (running_.load()) {
-      Sleep(25);
-      UINT32 packet_length = 0;
-      if (FAILED(capture_client->GetNextPacketSize(&packet_length))) {
+    do {
+      if (FAILED(CoCreateInstance(__uuidof(MMDeviceEnumerator), nullptr,
+                                  CLSCTX_ALL, __uuidof(IMMDeviceEnumerator),
+                                  reinterpret_cast<void**>(&enumerator)))) {
         break;
       }
 
-      bool queued_any = false;
-      while (packet_length > 0 && running_.load()) {
-        BYTE* data = nullptr;
-        UINT32 num_frames = 0;
-        DWORD flags = 0;
-        if (FAILED(capture_client->GetBuffer(&data, &num_frames, &flags,
-                                             nullptr, nullptr))) {
+      if (FAILED(enumerator->GetDefaultAudioEndpoint(eRender, eConsole, &device))) {
+        break;
+      }
+
+      if (FAILED(device->Activate(__uuidof(IAudioClient), CLSCTX_ALL, nullptr,
+                                  reinterpret_cast<void**>(&audio_client)))) {
+        break;
+      }
+
+      if (FAILED(audio_client->GetMixFormat(&mix_format))) {
+        break;
+      }
+
+      // 100 ms buffer in 100-nanosecond units
+      constexpr REFERENCE_TIME kBufferDuration = 1000000;
+      if (FAILED(audio_client->Initialize(AUDCLNT_SHAREMODE_SHARED,
+                                          AUDCLNT_STREAMFLAGS_LOOPBACK,
+                                          kBufferDuration, 0, mix_format,
+                                          nullptr))) {
+        break;
+      }
+
+      if (FAILED(audio_client->GetService(__uuidof(IAudioCaptureClient),
+                                          reinterpret_cast<void**>(&capture_client)))) {
+        break;
+      }
+
+      if (FAILED(audio_client->Start())) {
+        break;
+      }
+
+      std::vector<uint8_t> pcm_buf;
+      while (running_.load()) {
+        Sleep(25);
+        UINT32 packet_length = 0;
+        const HRESULT next_hr = capture_client->GetNextPacketSize(&packet_length);
+        if (FAILED(next_hr)) {
+          if (next_hr == AUDCLNT_E_DEVICE_INVALIDATED ||
+              next_hr == AUDCLNT_E_SERVICE_NOT_RUNNING) {
+            device_invalidated = true;
+          }
           break;
         }
 
-        if (num_frames > 0) {
-          if (flags & AUDCLNT_BUFFERFLAGS_SILENT) {
-            const size_t dst_frames = std::max<size_t>(
-                1, static_cast<size_t>(
-                       std::llround(num_frames * (static_cast<double>(kTargetSampleRate) /
-                                                  static_cast<double>(mix_format->nSamplesPerSec)))));
-            pcm_buf.assign(dst_frames * 2, 0);
-          } else {
-            ConvertAndResampleTo16kMono(data, num_frames, mix_format, pcm_buf);
+        bool queued_any = false;
+        while (packet_length > 0 && running_.load()) {
+          BYTE* data = nullptr;
+          UINT32 num_frames = 0;
+          DWORD flags = 0;
+          const HRESULT buf_hr =
+              capture_client->GetBuffer(&data, &num_frames, &flags, nullptr, nullptr);
+          if (FAILED(buf_hr)) {
+            if (buf_hr == AUDCLNT_E_DEVICE_INVALIDATED ||
+                buf_hr == AUDCLNT_E_SERVICE_NOT_RUNNING) {
+              device_invalidated = true;
+            }
+            break;
           }
 
-          if (!pcm_buf.empty()) {
-            std::lock_guard<std::mutex> lock(queue_mutex_);
-            if (pending_chunks_.size() < 200) {
-              pending_chunks_.push_back(pcm_buf);
-              queued_any = true;
+          if (num_frames > 0) {
+            if (flags & AUDCLNT_BUFFERFLAGS_SILENT) {
+              const size_t dst_frames = std::max<size_t>(
+                  1, static_cast<size_t>(
+                         std::llround(num_frames * (static_cast<double>(kTargetSampleRate) /
+                                                    static_cast<double>(mix_format->nSamplesPerSec)))));
+              pcm_buf.assign(dst_frames * 2, 0);
+            } else {
+              ConvertAndResampleTo16kMono(data, num_frames, mix_format, pcm_buf);
+            }
+
+            if (!pcm_buf.empty()) {
+              std::lock_guard<std::mutex> lock(queue_mutex_);
+              if (pending_chunks_.size() < 200) {
+                pending_chunks_.push_back(pcm_buf);
+                queued_any = true;
+              }
             }
           }
+
+          capture_client->ReleaseBuffer(num_frames);
+          const HRESULT loop_hr = capture_client->GetNextPacketSize(&packet_length);
+          if (FAILED(loop_hr)) {
+            if (loop_hr == AUDCLNT_E_DEVICE_INVALIDATED ||
+                loop_hr == AUDCLNT_E_SERVICE_NOT_RUNNING) {
+              device_invalidated = true;
+            }
+            break;
+          }
         }
 
-        capture_client->ReleaseBuffer(num_frames);
-        if (FAILED(capture_client->GetNextPacketSize(&packet_length))) {
+        if (queued_any && hwnd_ != nullptr) {
+          PostMessage(hwnd_, kWasapiLoopbackMessage, 0, 0);
+        }
+        if (device_invalidated) {
           break;
         }
       }
 
-      if (queued_any && hwnd_ != nullptr) {
-        PostMessage(hwnd_, kWasapiLoopbackMessage, 0, 0);
-      }
+      audio_client->Stop();
+    } while (false);
+
+    if (mix_format) CoTaskMemFree(mix_format);
+    if (capture_client) capture_client->Release();
+    if (audio_client) audio_client->Release();
+    if (device) device->Release();
+    if (enumerator) enumerator->Release();
+
+    // Auto-reattach to the new Windows default playback device on headphone/speaker switch.
+    if (running_.load() && device_invalidated) {
+      Sleep(250);
+      continue;
     }
+    break;
+  }
 
-    audio_client->Stop();
-  } while (false);
-
-  if (mix_format) CoTaskMemFree(mix_format);
-  if (capture_client) capture_client->Release();
-  if (audio_client) audio_client->Release();
-  if (device) device->Release();
-  if (enumerator) enumerator->Release();
   if (com_owned) CoUninitialize();
 }

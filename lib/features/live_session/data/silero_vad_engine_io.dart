@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'dart:math' as math;
 import 'dart:typed_data';
@@ -8,13 +9,26 @@ import 'package:koto_live/features/live_session/data/speaker_voiceprint_io.dart'
 import 'package:path_provider/path_provider.dart';
 import 'package:sherpa_onnx/sherpa_onnx.dart' as sherpa;
 
-/// Neural Silero VAD (ONNX) + WeSpeaker voiceprint segmenter for Windows & Android.
+/// Neural Silero VAD (ONNX) + background-loaded WeSpeaker voiceprint segmenter for Windows & Android.
 class SileroVadEngine {
-  SileroVadEngine._(this._vad, this._voiceprint);
+  SileroVadEngine._(this._vad) {
+    // Load/download optional WeSpeaker voiceprint model in the background so recording
+    // starts instantaneously without ever blocking on a 25 MB GitHub download.
+    unawaited(
+      SpeakerVoiceprintEngine.tryCreate().then((engine) {
+        if (engine == null) return;
+        if (_disposed) {
+          engine.dispose();
+          return;
+        }
+        _voiceprint = engine;
+      }),
+    );
+  }
 
   static bool _bindingsInitialized = false;
   final sherpa.VoiceActivityDetector _vad;
-  final SpeakerVoiceprintEngine? _voiceprint;
+  SpeakerVoiceprintEngine? _voiceprint;
   bool _disposed = false;
 
   /// Loads `assets/models/silero_vad.onnx` and optional WeSpeaker voiceprint model on CPU.
@@ -47,8 +61,7 @@ class SileroVadEngine {
         config: config,
         bufferSizeInSeconds: 30,
       );
-      final voiceprint = await SpeakerVoiceprintEngine.tryCreate();
-      return SileroVadEngine._(vad, voiceprint);
+      return SileroVadEngine._(vad);
     } on Object {
       return null;
     }

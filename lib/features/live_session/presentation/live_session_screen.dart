@@ -49,7 +49,11 @@ class _LiveSessionScreenState extends ConsumerState<LiveSessionScreen> {
     if (!mounted) return;
     if (!status.allRequiredGranted) {
       ref.read(appPermissionProvider.notifier).markPrompted();
-      await PermissionSetupSheet.showIfNeeded(context, ref);
+      await PermissionSetupSheet.showIfNeeded(
+        context,
+        ref,
+        requireStorage: true,
+      );
     }
   }
 
@@ -169,7 +173,24 @@ class _LiveSessionScreenState extends ConsumerState<LiveSessionScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final live = ref.watch(liveSessionProvider);
+    final isRecording = ref.watch(
+      liveSessionProvider.select((s) => s.isRecording),
+    );
+    final isPaused = ref.watch(
+      liveSessionProvider.select((s) => s.isPaused),
+    );
+    final isSaving = ref.watch(
+      liveSessionProvider.select((s) => s.isSaving),
+    );
+    final turns = ref.watch(
+      liveSessionProvider.select((s) => s.turns),
+    );
+    final errorMessage = ref.watch(
+      liveSessionProvider.select((s) => s.errorMessage),
+    );
+    final statusMessage = ref.watch(
+      liveSessionProvider.select((s) => s.statusMessage),
+    );
     final showJp = ref.watch(
       settingsProvider.select((s) => s.settings.showJapanese),
     );
@@ -216,10 +237,10 @@ class _LiveSessionScreenState extends ConsumerState<LiveSessionScreen> {
         child: Column(
           children: [
             _NativeStudioToolbar(
-              isRecording: live.isRecording,
-              isPaused: live.isPaused,
+              isRecording: isRecording,
+              isPaused: isPaused,
               showJapanese: showJp,
-              hasTurns: live.turns.isNotEmpty,
+              hasTurns: turns.isNotEmpty,
               supportsMiniOverlay: supportsMiniOverlay,
               updateAvailable: hasUpdate,
               onToggleJapanese: () {
@@ -240,7 +261,7 @@ class _LiveSessionScreenState extends ConsumerState<LiveSessionScreen> {
                     'Bilingual Transcript',
                     TranscriptFormatter.toBilingualText(
                       'Live Session',
-                      live.turns,
+                      turns,
                     ),
                   ),
                 );
@@ -249,7 +270,7 @@ class _LiveSessionScreenState extends ConsumerState<LiveSessionScreen> {
                 unawaited(
                   _copyExport(
                     'Japanese Transcript',
-                    TranscriptFormatter.toJapaneseText(live.turns),
+                    TranscriptFormatter.toJapaneseText(turns),
                   ),
                 );
               },
@@ -257,7 +278,7 @@ class _LiveSessionScreenState extends ConsumerState<LiveSessionScreen> {
                 unawaited(
                   _copyExport(
                     'English Transcript',
-                    TranscriptFormatter.toEnglishText(live.turns),
+                    TranscriptFormatter.toEnglishText(turns),
                   ),
                 );
               },
@@ -265,24 +286,23 @@ class _LiveSessionScreenState extends ConsumerState<LiveSessionScreen> {
                 unawaited(
                   _copyExport(
                     'English SRT',
-                    TranscriptFormatter.toSrt(live.turns, japanese: false),
+                    TranscriptFormatter.toSrt(turns, japanese: false),
                   ),
                 );
               },
-              onClear: live.isRecording ? null : notifier.clearTranscript,
+              onClear: isRecording ? null : notifier.clearTranscript,
             ),
             const _UpdateAvailableBanner(),
             if (!hasKey) _MissingKeyBanner(onOpenSettings: _openSettings),
-            if (live.errorMessage != null)
-              _ErrorBanner(message: live.errorMessage!),
+            if (errorMessage != null) _ErrorBanner(message: errorMessage),
             Expanded(
               child: Center(
                 child: ConstrainedBox(
                   constraints: const BoxConstraints(maxWidth: 820),
-                  child: live.turns.isEmpty
+                  child: turns.isEmpty
                       ? _EmptyStudioState(
-                          isRecording: live.isRecording,
-                          statusMessage: live.statusMessage,
+                          isRecording: isRecording,
+                          statusMessage: statusMessage,
                           hasKey: hasKey,
                           onOpenSettings: _openSettings,
                         )
@@ -292,19 +312,18 @@ class _LiveSessionScreenState extends ConsumerState<LiveSessionScreen> {
                             horizontal: 24,
                             vertical: 20,
                           ),
-                          itemCount: live.turns.length,
+                          itemCount: turns.length,
                           separatorBuilder: (_, _) =>
                               Divider(color: washi.hairline),
                           itemBuilder: (context, index) => SpeakerTurnRow(
-                            turn: live.turns[index],
+                            turn: turns[index],
                             showJapanese: showJp,
                           ),
                         ),
                 ),
               ),
             ),
-            if (live.statusMessage.isNotEmpty &&
-                (live.isRecording || live.isSaving))
+            if (statusMessage.isNotEmpty && (isRecording || isSaving))
               Padding(
                 padding: const EdgeInsetsDirectional.symmetric(
                   horizontal: 20,
@@ -315,14 +334,14 @@ class _LiveSessionScreenState extends ConsumerState<LiveSessionScreen> {
                     Icon(
                       Icons.graphic_eq_rounded,
                       size: 15,
-                      color: live.isRecording
+                      color: isRecording
                           ? washi.vermilion
                           : washi.inkSecondary,
                     ),
                     const SizedBox(width: 8),
                     Expanded(
                       child: Text(
-                        live.statusMessage,
+                        statusMessage,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: Theme.of(context).textTheme.bodySmall?.copyWith(
@@ -333,27 +352,43 @@ class _LiveSessionScreenState extends ConsumerState<LiveSessionScreen> {
                   ],
                 ),
               ),
-            RecorderControlBar(
-              isRecording: live.isRecording,
-              isPaused: live.isPaused,
-              isSaving: live.isSaving,
-              audioLevel: live.audioLevel,
-              elapsedLabel:
-                  '${(live.elapsedSeconds ~/ 60).toString().padLeft(2, '0')}:${(live.elapsedSeconds % 60).toString().padLeft(2, '0')}',
-              devices: live.inputDevices,
-              selectedDeviceId: live.selectedDeviceId,
-              onToggleRecord: () {
-                unawaited(_handleToggleRecord(live.isRecording));
+            Consumer(
+              builder: (context, ref, _) {
+                final audioLevel = ref.watch(
+                  liveSessionProvider.select((s) => s.audioLevel),
+                );
+                final elapsedSeconds = ref.watch(
+                  liveSessionProvider.select((s) => s.elapsedSeconds),
+                );
+                final devices = ref.watch(
+                  liveSessionProvider.select((s) => s.inputDevices),
+                );
+                final selectedDeviceId = ref.watch(
+                  liveSessionProvider.select((s) => s.selectedDeviceId),
+                );
+                return RecorderControlBar(
+                  isRecording: isRecording,
+                  isPaused: isPaused,
+                  isSaving: isSaving,
+                  audioLevel: audioLevel,
+                  elapsedLabel:
+                      '${(elapsedSeconds ~/ 60).toString().padLeft(2, '0')}:${(elapsedSeconds % 60).toString().padLeft(2, '0')}',
+                  devices: devices,
+                  selectedDeviceId: selectedDeviceId,
+                  onToggleRecord: () {
+                    unawaited(_handleToggleRecord(isRecording));
+                  },
+                  onTogglePause: () {
+                    unawaited(notifier.togglePause());
+                  },
+                  onSelectDevice: notifier.selectDevice,
+                  onRefreshDevices: () {
+                    unawaited(notifier.refreshDevices());
+                  },
+                  onOpenSessions: _openSessions,
+                  onOpenSettings: _openSettings,
+                );
               },
-              onTogglePause: () {
-                unawaited(notifier.togglePause());
-              },
-              onSelectDevice: notifier.selectDevice,
-              onRefreshDevices: () {
-                unawaited(notifier.refreshDevices());
-              },
-              onOpenSessions: _openSessions,
-              onOpenSettings: _openSettings,
             ),
           ],
         ),
