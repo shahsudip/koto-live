@@ -99,16 +99,16 @@ class _PermissionSetupSheetState extends ConsumerState<PermissionSetupSheet> {
                     Text(
                       'Permissions Needed',
                       style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                            fontWeight: FontWeight.w700,
-                            color: washi.inkPrimary,
-                          ),
+                        fontWeight: FontWeight.w700,
+                        color: washi.inkPrimary,
+                      ),
                     ),
                     const SizedBox(height: 2),
                     Text(
                       'Allow access so Koto Live can hear speech and save recordings on your phone.',
                       style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                            color: washi.inkSecondary,
-                          ),
+                        color: washi.inkSecondary,
+                      ),
                     ),
                   ],
                 ),
@@ -119,14 +119,16 @@ class _PermissionSetupSheetState extends ConsumerState<PermissionSetupSheet> {
           _PermissionItemRow(
             icon: Icons.mic_rounded,
             title: 'Microphone',
-            subtitle: 'Required to listen to live Japanese speech and meetings.',
+            subtitle:
+                'Required to listen to live Japanese speech and meetings.',
             granted: perm.microphoneGranted,
           ),
           const SizedBox(height: 12),
           _PermissionItemRow(
             icon: Icons.folder_outlined,
             title: 'Storage & Audio',
-            subtitle: 'Saves original .wav recordings and exported transcripts locally.',
+            subtitle:
+                'Saves original .wav recordings and exported transcripts locally.',
             granted: perm.storageGranted,
           ),
           const SizedBox(height: 24),
@@ -225,16 +227,16 @@ class _PermissionItemRow extends StatelessWidget {
                 Text(
                   title,
                   style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                        fontWeight: FontWeight.w600,
-                        color: washi.inkPrimary,
-                      ),
+                    fontWeight: FontWeight.w600,
+                    color: washi.inkPrimary,
+                  ),
                 ),
                 const SizedBox(height: 2),
                 Text(
                   subtitle,
                   style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        color: washi.inkSecondary,
-                      ),
+                    color: washi.inkSecondary,
+                  ),
                 ),
               ],
             ),

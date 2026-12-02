@@ -195,15 +195,19 @@ class WashiColors extends ThemeExtension<WashiColors> {
     if (other is! WashiColors) return this;
     return WashiColors(
       paper: Color.lerp(paper, other.paper, t) ?? paper,
-      paperElevated: Color.lerp(paperElevated, other.paperElevated, t) ?? paperElevated,
+      paperElevated:
+          Color.lerp(paperElevated, other.paperElevated, t) ?? paperElevated,
       paperSubtle: Color.lerp(paperSubtle, other.paperSubtle, t) ?? paperSubtle,
       inkPrimary: Color.lerp(inkPrimary, other.inkPrimary, t) ?? inkPrimary,
-      inkSecondary: Color.lerp(inkSecondary, other.inkSecondary, t) ?? inkSecondary,
+      inkSecondary:
+          Color.lerp(inkSecondary, other.inkSecondary, t) ?? inkSecondary,
       inkMuted: Color.lerp(inkMuted, other.inkMuted, t) ?? inkMuted,
       hairline: Color.lerp(hairline, other.hairline, t) ?? hairline,
-      hairlineStrong: Color.lerp(hairlineStrong, other.hairlineStrong, t) ?? hairlineStrong,
+      hairlineStrong:
+          Color.lerp(hairlineStrong, other.hairlineStrong, t) ?? hairlineStrong,
       vermilion: Color.lerp(vermilion, other.vermilion, t) ?? vermilion,
-      vermilionSoft: Color.lerp(vermilionSoft, other.vermilionSoft, t) ?? vermilionSoft,
+      vermilionSoft:
+          Color.lerp(vermilionSoft, other.vermilionSoft, t) ?? vermilionSoft,
       success: Color.lerp(success, other.success, t) ?? success,
       successSoft: Color.lerp(successSoft, other.successSoft, t) ?? successSoft,
       warning: Color.lerp(warning, other.warning, t) ?? warning,

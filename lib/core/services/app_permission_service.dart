@@ -76,7 +76,8 @@ class SystemPermissionGateway implements PermissionGateway {
         checked: true,
         microphoneGranted: mic.isGranted,
         storageGranted: storage.isGranted || storage.isLimited,
-        permanentlyDenied: mic.isPermanentlyDenied || storage.isPermanentlyDenied,
+        permanentlyDenied:
+            mic.isPermanentlyDenied || storage.isPermanentlyDenied,
       );
     } on Object {
       return const AppPermissionState(
@@ -121,7 +122,8 @@ class SystemPermissionGateway implements PermissionGateway {
         checked: true,
         microphoneGranted: mic.isGranted,
         storageGranted: storage.isGranted || storage.isLimited,
-        permanentlyDenied: mic.isPermanentlyDenied || storage.isPermanentlyDenied,
+        permanentlyDenied:
+            mic.isPermanentlyDenied || storage.isPermanentlyDenied,
         promptedThisSession: true,
       );
     } on Object {

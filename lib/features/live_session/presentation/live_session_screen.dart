@@ -203,8 +203,9 @@ class _LiveSessionScreenState extends ConsumerState<LiveSessionScreen> {
     final washi = context.washi;
     final isCompact = MediaQuery.sizeOf(context).width < 640;
     final notifier = ref.read(liveSessionProvider.notifier);
-    final supportsMiniOverlay =
-        ref.read(overlayModeProvider.notifier).isSupported;
+    final supportsMiniOverlay = ref
+        .read(overlayModeProvider.notifier)
+        .isSupported;
 
     ref.listen<int>(
       liveSessionProvider.select((s) => s.turns.length),
@@ -334,9 +335,7 @@ class _LiveSessionScreenState extends ConsumerState<LiveSessionScreen> {
                     Icon(
                       Icons.graphic_eq_rounded,
                       size: 15,
-                      color: isRecording
-                          ? washi.vermilion
-                          : washi.inkSecondary,
+                      color: isRecording ? washi.vermilion : washi.inkSecondary,
                     ),
                     const SizedBox(width: 8),
                     Expanded(
@@ -345,8 +344,8 @@ class _LiveSessionScreenState extends ConsumerState<LiveSessionScreen> {
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                              color: washi.inkSecondary,
-                            ),
+                          color: washi.inkSecondary,
+                        ),
                       ),
                     ),
                   ],
@@ -471,9 +470,9 @@ class _NativeStudioToolbar extends StatelessWidget {
           Text(
             'Koto Live',
             style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                  fontWeight: FontWeight.w700,
-                  color: washi.inkPrimary,
-                ),
+              fontWeight: FontWeight.w700,
+              color: washi.inkPrimary,
+            ),
           ),
           if (isRecording) ...[
             const SizedBox(width: 10),
@@ -661,9 +660,9 @@ class _ModalHeader extends StatelessWidget {
             child: Text(
               title,
               style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                    fontWeight: FontWeight.w700,
-                    color: washi.inkPrimary,
-                  ),
+                fontWeight: FontWeight.w700,
+                color: washi.inkPrimary,
+              ),
             ),
           ),
           IconButton(
@@ -700,8 +699,8 @@ class _MissingKeyBanner extends StatelessWidget {
             child: Text(
               'Add your Gemini or Vertex AI key in Settings to start live Japanese-to-English translation.',
               style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                    color: washi.inkPrimary,
-                  ),
+                color: washi.inkPrimary,
+              ),
             ),
           ),
           const SizedBox(width: 8),
@@ -740,9 +739,9 @@ class _UpdateAvailableBanner extends ConsumerWidget {
             child: Text(
               "Koto Live ${newer.version} is available -- open Settings for What's New.",
               style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                    color: washi.inkPrimary,
-                    fontWeight: FontWeight.w500,
-                  ),
+                color: washi.inkPrimary,
+                fontWeight: FontWeight.w500,
+              ),
             ),
           ),
           TextButton(
@@ -819,47 +818,49 @@ class _EmptyStudioState extends StatelessWidget {
           mainAxisAlignment: MainAxisAlignment.center,
           mainAxisSize: MainAxisSize.min,
           children: [
-          Container(
-            width: 52,
-            height: 52,
-            decoration: BoxDecoration(
-              color: isRecording ? washi.vermilionSoft : washi.paperElevated,
-              shape: BoxShape.circle,
-              border: Border.all(
-                color: isRecording ? washi.vermilion : washi.hairline,
+            Container(
+              width: 52,
+              height: 52,
+              decoration: BoxDecoration(
+                color: isRecording ? washi.vermilionSoft : washi.paperElevated,
+                shape: BoxShape.circle,
+                border: Border.all(
+                  color: isRecording ? washi.vermilion : washi.hairline,
+                ),
+              ),
+              child: Icon(
+                isRecording
+                    ? Icons.graphic_eq_rounded
+                    : Icons.edit_note_rounded,
+                color: isRecording ? washi.vermilion : washi.inkSecondary,
+                size: 24,
               ),
             ),
-            child: Icon(
-              isRecording ? Icons.graphic_eq_rounded : Icons.edit_note_rounded,
-              color: isRecording ? washi.vermilion : washi.inkSecondary,
-              size: 24,
+            const SizedBox(height: 18),
+            Text(
+              isRecording
+                  ? 'Listening for speech...'
+                  : 'A quiet page for live Japanese -> English.',
+              textAlign: TextAlign.center,
+              style: Theme.of(context).textTheme.headlineSmall,
             ),
-          ),
-          const SizedBox(height: 18),
-          Text(
-            isRecording
-                ? 'Listening for speech...'
-                : 'A quiet page for live Japanese -> English.',
-            textAlign: TextAlign.center,
-            style: Theme.of(context).textTheme.headlineSmall,
-          ),
-          const SizedBox(height: 8),
-          Text(
-            isRecording
-                ? 'Consecutive speech from the same speaker appends cleanly in one paragraph. New lines start only when another speaker joins.'
-                : statusMessage,
-            textAlign: TextAlign.center,
-            style: Theme.of(context).textTheme.bodyMedium,
-          ),
-          if (!hasKey) ...[
-            const SizedBox(height: 16),
-            OutlinedButton.icon(
-              onPressed: onOpenSettings,
-              icon: const Icon(Icons.key_rounded, size: 16),
-              label: const Text('Configure API Key'),
+            const SizedBox(height: 8),
+            Text(
+              isRecording
+                  ? 'Consecutive speech from the same speaker appends cleanly in one paragraph. New lines start only when another speaker joins.'
+                  : statusMessage,
+              textAlign: TextAlign.center,
+              style: Theme.of(context).textTheme.bodyMedium,
             ),
+            if (!hasKey) ...[
+              const SizedBox(height: 16),
+              OutlinedButton.icon(
+                onPressed: onOpenSettings,
+                icon: const Icon(Icons.key_rounded, size: 16),
+                label: const Text('Configure API Key'),
+              ),
+            ],
           ],
-        ],
         ),
       ),
     );

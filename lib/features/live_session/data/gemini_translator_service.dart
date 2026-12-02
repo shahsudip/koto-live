@@ -321,18 +321,28 @@ class GeminiTranslatorService implements TranslatorService {
     final glossary = settings.glossary.trim();
     final voiceRule = detectedSpeaker != null
         ? 'DIARIZATION (CRITICAL): Listen closely to voice pitch, gender, timbre, and conversational turn-taking in the attached audio clip. '
-            'If multiple people speak in this clip (e.g. video dialogue or back-and-forth), you MUST split into separate JSON turns with distinct labels ("Speaker 1", "Speaker 2", "Speaker 3", ...). '
-            'If only ONE person speaks throughout this clip, local voiceprint suggests "$detectedSpeaker" -- use it ONLY if the voice matches; if it sounds like a different person than the previous line, assign the next Speaker number.'
+              'If multiple people speak in this clip (e.g. video dialogue or back-and-forth), you MUST split into separate JSON turns with distinct labels ("Speaker 1", "Speaker 2", "Speaker 3", ...). '
+              'If only ONE person speaks throughout this clip, local voiceprint suggests "$detectedSpeaker" -- use it ONLY if the voice matches; if it sounds like a different person than the previous line, assign the next Speaker number.'
         : 'DIARIZATION (CRITICAL): Listen closely to voice pitch, gender, timbre, and conversational turn-taking in the attached audio clip. '
-            'Assign distinct speaker labels ("Speaker 1", "Speaker 2", "Speaker 3", ...) whenever a different person speaks, splitting into separate turns inside the clip whenever speakers alternate.';
+              'Assign distinct speaker labels ("Speaker 1", "Speaker 2", "Speaker 3", ...) whenever a different person speaks, splitting into separate turns inside the clip whenever speakers alternate.';
 
     final sysPrompt = StringBuffer()
-      ..writeln('You are an expert literary & technical translator ($srcLang -> $dstLang) and speaker diarization specialist.')
-      ..writeln('You receive BOTH a verified verbatim transcript AND the original audio clip.')
+      ..writeln(
+        'You are an expert literary & technical translator ($srcLang -> $dstLang) and speaker diarization specialist.',
+      )
+      ..writeln(
+        'You receive BOTH a verified verbatim transcript AND the original audio clip.',
+      )
       ..writeln(voiceRule)
-      ..writeln('1. Keep the verified original text faithfully in "jp" (splitting by speaker whenever voices change in the audio).')
-      ..writeln('2. Translate into natural, idiomatic $dstLang in "en", preserving regional dialect tone (e.g. Kansai-ben) and nuance.')
-      ..writeln('3. Return ONLY valid JSON: {"has_speech": true, "turns": [{"speaker": "Speaker N", "jp": "...", "en": "..."}]}.');
+      ..writeln(
+        '1. Keep the verified original text faithfully in "jp" (splitting by speaker whenever voices change in the audio).',
+      )
+      ..writeln(
+        '2. Translate into natural, idiomatic $dstLang in "en", preserving regional dialect tone (e.g. Kansai-ben) and nuance.',
+      )
+      ..writeln(
+        '3. Return ONLY valid JSON: {"has_speech": true, "turns": [{"speaker": "Speaker N", "jp": "...", "en": "..."}]}.',
+      );
     if (glossary.isNotEmpty) {
       sysPrompt
         ..writeln()
@@ -349,7 +359,9 @@ class GeminiTranslatorService implements TranslatorService {
         ..writeln('Previous lines (context only, do NOT repeat):')
         ..writeln(recentContext.join('\n'));
     }
-    userPrompt.writeln('Verified verbatim transcript to align with the attached audio and translate:\n$verbatim');
+    userPrompt.writeln(
+      'Verified verbatim transcript to align with the attached audio and translate:\n$verbatim',
+    );
 
     final transRes = await _postGenerateContent(
       settings: settings,
@@ -383,15 +395,17 @@ class GeminiTranslatorService implements TranslatorService {
     return switch (transRes) {
       Err(:final failure) => Err(failure),
       Ok(:final value) => Ok(
-          parseTurnsJson(
-            value,
-            startSec: startSec,
-            endSec: endSec,
-            defaultSpeaker: detectedSpeaker ?? 'Speaker 1',
-          )
-              .where((t) => !HallucinationGuard.isRepetitiveHallucination(t.enText))
-              .toList(growable: false),
-        ),
+        parseTurnsJson(
+              value,
+              startSec: startSec,
+              endSec: endSec,
+              defaultSpeaker: detectedSpeaker ?? 'Speaker 1',
+            )
+            .where(
+              (t) => !HallucinationGuard.isRepetitiveHallucination(t.enText),
+            )
+            .toList(growable: false),
+      ),
     };
   }
 

@@ -50,7 +50,9 @@ class AppUpdateState {
     return AppUpdateState(
       isChecking: isChecking ?? this.isChecking,
       isDownloading: isDownloading ?? this.isDownloading,
-      availableUpdate: clearUpdate ? null : (availableUpdate ?? this.availableUpdate),
+      availableUpdate: clearUpdate
+          ? null
+          : (availableUpdate ?? this.availableUpdate),
       statusMessage: statusMessage ?? this.statusMessage,
     );
   }
@@ -62,7 +64,10 @@ class AppUpdateNotifier extends Notifier<AppUpdateState> {
   AppUpdateState build() => const AppUpdateState();
 
   Future<void> checkForUpdates({bool silentIfUpToDate = false}) async {
-    state = state.copyWith(isChecking: true, statusMessage: 'Checking for updates...');
+    state = state.copyWith(
+      isChecking: true,
+      statusMessage: 'Checking for updates...',
+    );
     try {
       final resp = await http
           .get(
@@ -90,7 +95,9 @@ class AppUpdateNotifier extends Notifier<AppUpdateState> {
 
       final tag = (decoded['tag_name'] as String? ?? '').trim();
       final body = (decoded['body'] as String? ?? '').trim();
-      final htmlUrl = (decoded['html_url'] as String? ?? AppVersion.latestReleasePage).trim();
+      final htmlUrl =
+          (decoded['html_url'] as String? ?? AppVersion.latestReleasePage)
+              .trim();
       final assets = decoded['assets'] as List<dynamic>? ?? const [];
 
       String? exeUrl;
@@ -108,7 +115,9 @@ class AppUpdateNotifier extends Notifier<AppUpdateState> {
           isChecking: false,
           availableUpdate: ReleaseUpdateInfo(
             version: tag,
-            whatsNew: body.isEmpty ? 'Bug fixes and performance improvements.' : body,
+            whatsNew: body.isEmpty
+                ? 'Bug fixes and performance improvements.'
+                : body,
             releasePageUrl: htmlUrl,
             windowsExeUrl: exeUrl,
             androidApkUrl: apkUrl,
@@ -139,7 +148,8 @@ class AppUpdateNotifier extends Notifier<AppUpdateState> {
     final exeUrl = info.windowsExeUrl;
     if (exeUrl == null || exeUrl.isEmpty) {
       state = state.copyWith(
-        statusMessage: 'Open ${info.releasePageUrl} to download ${info.version}.',
+        statusMessage:
+            'Open ${info.releasePageUrl} to download ${info.version}.',
       );
       return;
     }

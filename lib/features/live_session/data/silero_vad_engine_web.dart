@@ -6,7 +6,8 @@ import 'package:koto_live/features/live_session/data/audio_recorder_service.dart
 class SileroVadEngine {
   static Future<SileroVadEngine?> tryCreate() async => null;
 
-  (double, List<CapturedAudioChunk>) feedPcm16(Uint8List pcmBytes) => (0, const []);
+  (double, List<CapturedAudioChunk>) feedPcm16(Uint8List pcmBytes) =>
+      (0, const []);
 
   List<CapturedAudioChunk> flush() => const [];
 

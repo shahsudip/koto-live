@@ -13,14 +13,17 @@ Future<String?> saveSessionFilesToDisk({
   try {
     final docs = await getApplicationDocumentsDirectory();
     final sep = Platform.pathSeparator;
-    final dir = Directory('${docs.path}${sep}KotoLive${sep}Sessions$sep${session.id}');
+    final dir = Directory(
+      '${docs.path}${sep}KotoLive${sep}Sessions$sep${session.id}',
+    );
     if (!dir.existsSync()) {
       await dir.create(recursive: true);
     }
 
     if (originalWavBytes != null && originalWavBytes.length > 44) {
-      await File('${dir.path}${sep}original_audio.wav')
-          .writeAsBytes(originalWavBytes, flush: true);
+      await File(
+        '${dir.path}${sep}original_audio.wav',
+      ).writeAsBytes(originalWavBytes, flush: true);
     }
 
     await File('${dir.path}${sep}transcript_bilingual.txt').writeAsString(

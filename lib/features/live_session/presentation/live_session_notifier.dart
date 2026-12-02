@@ -52,7 +52,9 @@ class LiveSessionNotifier extends Notifier<LiveSessionState> {
   }
 
   Future<void> refreshDevices() async {
-    final devices = await ref.read(audioCaptureServiceProvider).listInputDevices();
+    final devices = await ref
+        .read(audioCaptureServiceProvider)
+        .listInputDevices();
     if (!ref.mounted) return;
     final current = state.selectedDeviceId;
     final validSelection = devices.any((d) => d.id == current)
@@ -99,7 +101,8 @@ class LiveSessionNotifier extends Notifier<LiveSessionState> {
     final settings = ref.read(settingsProvider).settings;
     if (!settings.hasApiKey) {
       state = state.copyWith(
-        errorMessage: 'Add your Vertex AI (AQ...) or Gemini API key in Settings first.',
+        errorMessage:
+            'Add your Vertex AI (AQ...) or Gemini API key in Settings first.',
       );
       return;
     }
@@ -183,7 +186,9 @@ class LiveSessionNotifier extends Notifier<LiveSessionState> {
     final settings = ref.read(settingsProvider).settings;
     var summary = '';
     if (state.turns.isNotEmpty) {
-      final summaryRes = await ref.read(translatorServiceProvider).summarizeConversation(
+      final summaryRes = await ref
+          .read(translatorServiceProvider)
+          .summarizeConversation(
             turns: state.turns,
             settings: settings,
           );
@@ -197,7 +202,8 @@ class LiveSessionNotifier extends Notifier<LiveSessionState> {
     final id = now.millisecondsSinceEpoch.toString();
     final hh = now.hour.toString().padLeft(2, '0');
     final mm = now.minute.toString().padLeft(2, '0');
-    final title = 'Session ${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')} $hh:$mm';
+    final title =
+        'Session ${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')} $hh:$mm';
 
     final fullWav = (fullPcm != null && fullPcm.length > 3200)
         ? PcmVadChunker.encodeWav(fullPcm)
@@ -221,10 +227,13 @@ class LiveSessionNotifier extends Notifier<LiveSessionState> {
     if (!ref.mounted) return;
 
     // Launch non-blocking Background Studio Enhancement pass over the uncut recording
-    if (settings.highAccuracyMode && fullPcm != null && fullPcm.length >= 32000) {
+    if (settings.highAccuracyMode &&
+        fullPcm != null &&
+        fullPcm.length >= 32000) {
       state = state.copyWith(
         isSaving: false,
-        statusMessage: 'Saved "$title". Enhancing accuracy from original audio in background...',
+        statusMessage:
+            'Saved "$title". Enhancing accuracy from original audio in background...',
       );
       unawaited(_enhanceInBackground(session: session, fullPcm: fullPcm));
       return;
@@ -232,7 +241,8 @@ class LiveSessionNotifier extends Notifier<LiveSessionState> {
 
     state = state.copyWith(
       isSaving: false,
-      statusMessage: 'Saved "$title" to Archive (${state.turns.length} speaker turns).',
+      statusMessage:
+          'Saved "$title" to Archive (${state.turns.length} speaker turns).',
     );
   }
 
@@ -266,9 +276,14 @@ class LiveSessionNotifier extends Notifier<LiveSessionState> {
         }
         if (peakAbs < 0.006) continue;
 
-        final boosted = PcmVadChunker.normalizeSoftSpeech(slice, peakAbs: peakAbs);
+        final boosted = PcmVadChunker.normalizeSoftSpeech(
+          slice,
+          peakAbs: peakAbs,
+        );
         final wav = PcmVadChunker.encodeWav(boosted);
-        final res = await ref.read(translatorServiceProvider).translateAudioChunk(
+        final res = await ref
+            .read(translatorServiceProvider)
+            .translateAudioChunk(
               wavBytes: wav,
               startSec: offset / bytesPerSec,
               endSec: end / bytesPerSec,
@@ -283,7 +298,10 @@ class LiveSessionNotifier extends Notifier<LiveSessionState> {
             contextLines.add('[${t.speaker}] ${t.enText}');
             if (contextLines.length > 6) contextLines.removeAt(0);
           }
-          final merged = TranscriptFormatter.appendMergingSpeaker(enhancedTurns, value);
+          final merged = TranscriptFormatter.appendMergingSpeaker(
+            enhancedTurns,
+            value,
+          );
           enhancedTurns
             ..clear()
             ..addAll(merged);
@@ -293,7 +311,9 @@ class LiveSessionNotifier extends Notifier<LiveSessionState> {
       if (enhancedTurns.isEmpty || !ref.mounted) return;
 
       var enhancedSummary = session.summary;
-      final sumRes = await ref.read(translatorServiceProvider).summarizeConversation(
+      final sumRes = await ref
+          .read(translatorServiceProvider)
+          .summarizeConversation(
             turns: enhancedTurns,
             settings: ref.read(settingsProvider).settings,
           );
@@ -332,7 +352,9 @@ class LiveSessionNotifier extends Notifier<LiveSessionState> {
         );
 
         final settings = ref.read(settingsProvider).settings;
-        final res = await ref.read(translatorServiceProvider).translateAudioChunk(
+        final res = await ref
+            .read(translatorServiceProvider)
+            .translateAudioChunk(
               wavBytes: chunk.wavBytes,
               startSec: chunk.startSec,
               endSec: chunk.endSec,
@@ -366,12 +388,17 @@ class LiveSessionNotifier extends Notifier<LiveSessionState> {
               freshTurns.add(turn);
             }
             if (freshTurns.isNotEmpty) {
-              final merged = TranscriptFormatter.appendMergingSpeaker(state.turns, freshTurns);
+              final merged = TranscriptFormatter.appendMergingSpeaker(
+                state.turns,
+                freshTurns,
+              );
               state = state.copyWith(
                 turns: merged,
                 isTranslating: false,
                 clearError: true,
-                statusMessage: state.isRecording ? 'Listening live...' : 'Updated.',
+                statusMessage: state.isRecording
+                    ? 'Listening live...'
+                    : 'Updated.',
               );
             } else {
               state = state.copyWith(
@@ -389,5 +416,5 @@ class LiveSessionNotifier extends Notifier<LiveSessionState> {
 
 final liveSessionProvider =
     NotifierProvider<LiveSessionNotifier, LiveSessionState>(
-  LiveSessionNotifier.new,
-);
+      LiveSessionNotifier.new,
+    );

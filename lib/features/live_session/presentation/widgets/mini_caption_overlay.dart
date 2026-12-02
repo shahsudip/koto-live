@@ -114,16 +114,21 @@ class _MiniCaptionOverlayState extends ConsumerState<MiniCaptionOverlay> {
                             ? latestTurn.speaker
                             : (live.isRecording ? 'Listening...' : 'Koto Live'),
                         overflow: TextOverflow.ellipsis,
-                        style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                          color: latestTurn != null
-                              ? washi.inkForSpeaker(latestTurn.speaker)
-                              : washi.inkSecondary,
-                          fontWeight: FontWeight.w700,
-                        ),
+                        style: Theme.of(context).textTheme.labelMedium
+                            ?.copyWith(
+                              color: latestTurn != null
+                                  ? washi.inkForSpeaker(latestTurn.speaker)
+                                  : washi.inkSecondary,
+                              fontWeight: FontWeight.w700,
+                            ),
                       ),
                     ),
                     const Spacer(),
-                    Icon(Icons.opacity_rounded, size: 14, color: washi.inkMuted),
+                    Icon(
+                      Icons.opacity_rounded,
+                      size: 14,
+                      color: washi.inkMuted,
+                    ),
                     SizedBox(
                       width: 70,
                       child: SliderTheme(
@@ -212,7 +217,9 @@ class _MiniCaptionOverlayState extends ConsumerState<MiniCaptionOverlay> {
                         ),
                         onPressed: () {
                           unawaited(
-                            ref.read(liveSessionProvider.notifier).togglePause(),
+                            ref
+                                .read(liveSessionProvider.notifier)
+                                .togglePause(),
                           );
                         },
                         icon: Icon(
@@ -274,12 +281,13 @@ class _MiniCaptionOverlayState extends ConsumerState<MiniCaptionOverlay> {
                             latestTurn.enText.isNotEmpty
                                 ? latestTurn.enText
                                 : latestTurn.jpText,
-                            style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-                              fontSize: 15.5,
-                              height: 1.45,
-                              fontWeight: FontWeight.w500,
-                              color: washi.inkPrimary,
-                            ),
+                            style: Theme.of(context).textTheme.bodyLarge
+                                ?.copyWith(
+                                  fontSize: 15.5,
+                                  height: 1.45,
+                                  fontWeight: FontWeight.w500,
+                                  color: washi.inkPrimary,
+                                ),
                           ),
                           if (showOriginal &&
                               latestTurn.jpText.isNotEmpty &&

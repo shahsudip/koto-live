@@ -27,7 +27,13 @@ abstract final class AppVersion {
   }
 
   static List<int> _parseParts(String raw) {
-    final cleaned = raw.trim().replaceFirst(RegExp('^[vV]'), '').split('+').first.split('-').first;
+    final cleaned = raw
+        .trim()
+        .replaceFirst(RegExp('^[vV]'), '')
+        .split('+')
+        .first
+        .split('-')
+        .first;
     final segments = cleaned.split('.');
     return List<int>.generate(3, (i) {
       if (i >= segments.length) return 0;

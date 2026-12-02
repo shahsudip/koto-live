@@ -28,12 +28,12 @@ class ConversationTurn {
   final String enText;
 
   Map<String, dynamic> toJson() => {
-        'speaker': speaker,
-        'startSec': startSec,
-        'endSec': endSec,
-        'jpText': jpText,
-        'enText': enText,
-      };
+    'speaker': speaker,
+    'startSec': startSec,
+    'endSec': endSec,
+    'jpText': jpText,
+    'enText': enText,
+  };
 
   ConversationTurn copyWith({
     String? speaker,
@@ -170,7 +170,10 @@ abstract final class TranscriptFormatter {
   static String toJapaneseText(List<ConversationTurn> turns) {
     return turns
         .where((t) => t.jpText.isNotEmpty || t.enText.isNotEmpty)
-        .map((t) => '[${formatTimestamp(t.startSec)}] ${t.speaker}: ${t.jpText.isNotEmpty ? t.jpText : t.enText}')
+        .map(
+          (t) =>
+              '[${formatTimestamp(t.startSec)}] ${t.speaker}: ${t.jpText.isNotEmpty ? t.jpText : t.enText}',
+        )
         .join('\n');
   }
 
@@ -178,7 +181,10 @@ abstract final class TranscriptFormatter {
   static String toEnglishText(List<ConversationTurn> turns) {
     return turns
         .where((t) => t.enText.isNotEmpty || t.jpText.isNotEmpty)
-        .map((t) => '[${formatTimestamp(t.startSec)}] ${t.speaker}: ${t.enText.isNotEmpty ? t.enText : t.jpText}')
+        .map(
+          (t) =>
+              '[${formatTimestamp(t.startSec)}] ${t.speaker}: ${t.enText.isNotEmpty ? t.enText : t.jpText}',
+        )
         .join('\n');
   }
 

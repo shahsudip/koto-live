@@ -25,7 +25,8 @@ class OverlayModeState {
 class OverlayModeNotifier extends Notifier<OverlayModeState> {
   static const _channel = MethodChannel('dev.sudip.koto_live/window_overlay');
 
-  bool get isSupported => !kIsWeb && defaultTargetPlatform == TargetPlatform.windows;
+  bool get isSupported =>
+      !kIsWeb && defaultTargetPlatform == TargetPlatform.windows;
 
   @override
   OverlayModeState build() => const OverlayModeState();
@@ -74,5 +75,5 @@ class OverlayModeNotifier extends Notifier<OverlayModeState> {
 
 final overlayModeProvider =
     NotifierProvider<OverlayModeNotifier, OverlayModeState>(
-  OverlayModeNotifier.new,
-);
+      OverlayModeNotifier.new,
+    );

@@ -19,7 +19,8 @@ class MeetingSession {
     return MeetingSession(
       id: json['id'] as String? ?? '',
       title: json['title'] as String? ?? 'Untitled Session',
-      createdAt: DateTime.tryParse(json['createdAt'] as String? ?? '') ??
+      createdAt:
+          DateTime.tryParse(json['createdAt'] as String? ?? '') ??
           DateTime.fromMillisecondsSinceEpoch(0),
       turns: rawTurns
           .whereType<Map<String, dynamic>>()
@@ -60,14 +61,14 @@ class MeetingSession {
   }
 
   Map<String, dynamic> toJson() => {
-        'id': id,
-        'title': title,
-        'createdAt': createdAt.toIso8601String(),
-        'turns': turns.map((t) => t.toJson()).toList(growable: false),
-        'summary': summary,
-        'isEnhanced': isEnhanced,
-        'savedFolderPath': savedFolderPath,
-      };
+    'id': id,
+    'title': title,
+    'createdAt': createdAt.toIso8601String(),
+    'turns': turns.map((t) => t.toJson()).toList(growable: false),
+    'summary': summary,
+    'isEnhanced': isEnhanced,
+    'savedFolderPath': savedFolderPath,
+  };
 
   @override
   bool operator ==(Object other) =>
@@ -83,12 +84,12 @@ class MeetingSession {
 
   @override
   int get hashCode => Object.hash(
-        id,
-        title,
-        createdAt,
-        summary,
-        isEnhanced,
-        savedFolderPath,
-        Object.hashAll(turns),
-      );
+    id,
+    title,
+    createdAt,
+    summary,
+    isEnhanced,
+    savedFolderPath,
+    Object.hashAll(turns),
+  );
 }

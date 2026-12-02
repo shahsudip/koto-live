@@ -10,12 +10,13 @@ abstract final class WashiTheme {
 
   static ThemeData _build(WashiColors colors, Brightness brightness) {
     final isDark = brightness == Brightness.dark;
-    final baseText = GoogleFonts.interTextTheme(
-      isDark ? ThemeData.dark().textTheme : ThemeData.light().textTheme,
-    ).apply(
-      bodyColor: colors.inkPrimary,
-      displayColor: colors.inkPrimary,
-    );
+    final baseText =
+        GoogleFonts.interTextTheme(
+          isDark ? ThemeData.dark().textTheme : ThemeData.light().textTheme,
+        ).apply(
+          bodyColor: colors.inkPrimary,
+          displayColor: colors.inkPrimary,
+        );
 
     final editorialDisplay = GoogleFonts.newsreader(
       color: colors.inkPrimary,
@@ -135,7 +136,9 @@ abstract final class WashiTheme {
       snackBarTheme: SnackBarThemeData(
         behavior: SnackBarBehavior.floating,
         backgroundColor: colors.inkPrimary,
-        contentTextStyle: baseText.bodyMedium?.copyWith(color: colors.paperElevated),
+        contentTextStyle: baseText.bodyMedium?.copyWith(
+          color: colors.paperElevated,
+        ),
         actionTextColor: colors.vermilion,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
       ),
@@ -155,7 +158,9 @@ abstract final class WashiTheme {
           selectedBackgroundColor: colors.vermilionSoft,
           selectedForegroundColor: colors.vermilion,
           side: BorderSide(color: colors.hairline),
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(10),
+          ),
         ),
       ),
       switchTheme: SwitchThemeData(
@@ -204,7 +209,10 @@ abstract final class WashiTheme {
           backgroundColor: colors.vermilion,
           foregroundColor: Colors.white,
           minimumSize: const Size(44, 44),
-          padding: const EdgeInsetsDirectional.symmetric(horizontal: 18, vertical: 10),
+          padding: const EdgeInsetsDirectional.symmetric(
+            horizontal: 18,
+            vertical: 10,
+          ),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(10),
           ),
@@ -215,7 +223,10 @@ abstract final class WashiTheme {
         style: OutlinedButton.styleFrom(
           foregroundColor: colors.inkPrimary,
           minimumSize: const Size(44, 44),
-          padding: const EdgeInsetsDirectional.symmetric(horizontal: 16, vertical: 10),
+          padding: const EdgeInsetsDirectional.symmetric(
+            horizontal: 16,
+            vertical: 10,
+          ),
           side: BorderSide(color: colors.hairlineStrong),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(10),
@@ -226,7 +237,9 @@ abstract final class WashiTheme {
         style: TextButton.styleFrom(
           foregroundColor: colors.vermilion,
           minimumSize: const Size(44, 44),
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(10),
+          ),
         ),
       ),
       iconButtonTheme: IconButtonThemeData(

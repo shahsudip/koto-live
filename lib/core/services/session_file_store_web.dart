@@ -6,5 +6,4 @@ import 'package:koto_live/features/sessions/domain/meeting_session.dart';
 Future<String?> saveSessionFilesToDisk({
   required MeetingSession session,
   Uint8List? originalWavBytes,
-}) async =>
-    null;
+}) async => null;

@@ -13,7 +13,9 @@ Future<String?> downloadAndLaunchWindowsInstaller(String installerUrl) async {
   if (resp.statusCode < 200 || resp.statusCode >= 300) {
     return 'Download failed (HTTP ${resp.statusCode}).';
   }
-  final tmpFile = File('${Directory.systemTemp.path}\\KotoLive-Setup-Update.exe');
+  final tmpFile = File(
+    '${Directory.systemTemp.path}\\KotoLive-Setup-Update.exe',
+  );
   await tmpFile.writeAsBytes(resp.bodyBytes, flush: true);
   await Process.start(
     tmpFile.path,

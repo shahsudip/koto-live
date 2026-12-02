@@ -16,8 +16,10 @@ class SpeakerVoiceprintEngine {
 
   static const _modelUrl =
       'https://github.com/k2-fsa/sherpa-onnx/releases/download/speaker-recongition-models/wespeaker_en_voxceleb_resnet34_LM.onnx';
-  static const _minSamplesForEmbedding = 16000; // >= 1.0s of speech for reliable voiceprint
-  static const _multiSpeakerCheckSamples = 38400; // >= 2.4s: check if 2 voices share one clip
+  static const _minSamplesForEmbedding =
+      16000; // >= 1.0s of speech for reliable voiceprint
+  static const _multiSpeakerCheckSamples =
+      38400; // >= 2.4s: check if 2 voices share one clip
   static const _matchThreshold = 0.66;
   static const _sameClipSplitThreshold = 0.62;
 
@@ -40,11 +42,13 @@ class SpeakerVoiceprintEngine {
       final modelFile = File(
         '${supportDir.path}${Platform.pathSeparator}wespeaker_voiceprint.onnx',
       );
-      if (!modelFile.existsSync() || modelFile.lengthSync() < 10 * 1024 * 1024) {
+      if (!modelFile.existsSync() ||
+          modelFile.lengthSync() < 10 * 1024 * 1024) {
         final resp = await http
             .get(Uri.parse(_modelUrl))
             .timeout(const Duration(minutes: 2));
-        if (resp.statusCode != 200 || resp.bodyBytes.length < 10 * 1024 * 1024) {
+        if (resp.statusCode != 200 ||
+            resp.bodyBytes.length < 10 * 1024 * 1024) {
           return null;
         }
         await modelFile.writeAsBytes(resp.bodyBytes, flush: true);

@@ -7,7 +7,9 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 /// SharedPreferences seam overridden once in `main.dart`.
 final sharedPreferencesProvider = Provider<SharedPreferences>(
-  (ref) => throw UnimplementedError('sharedPreferencesProvider must be overridden in main()'),
+  (ref) => throw UnimplementedError(
+    'sharedPreferencesProvider must be overridden in main()',
+  ),
 );
 
 /// Single write path for reading and saving [AppSettings].
@@ -36,7 +38,12 @@ class SettingsRepository {
       await _prefs.setString(_storageKey, jsonEncode(settings.toJson()));
       return const Ok(null);
     } on Exception catch (e) {
-      return Err(StorageFailure(code: 'settings_write', message: 'Could not save settings: $e'));
+      return Err(
+        StorageFailure(
+          code: 'settings_write',
+          message: 'Could not save settings: $e',
+        ),
+      );
     }
   }
 }

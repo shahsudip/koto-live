@@ -31,7 +31,9 @@ class SpeakerTurnRow extends StatelessWidget {
     final buffer = StringBuffer('[${turn.speaker}] ');
     if (turn.enText.isNotEmpty) {
       buffer.write(turn.enText);
-      if (showJapanese && turn.jpText.isNotEmpty && turn.jpText != turn.enText) {
+      if (showJapanese &&
+          turn.jpText.isNotEmpty &&
+          turn.jpText != turn.enText) {
         buffer.write('\n${turn.jpText}');
       }
     } else {
@@ -139,7 +141,10 @@ class _SpeakerPill extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsetsDirectional.symmetric(horizontal: 8, vertical: 3),
+      padding: const EdgeInsetsDirectional.symmetric(
+        horizontal: 8,
+        vertical: 3,
+      ),
       decoration: BoxDecoration(
         color: speakerInk.withValues(alpha: 0.11),
         borderRadius: BorderRadius.circular(20),
@@ -202,7 +207,11 @@ class _TurnTranscriptBody extends StatelessWidget {
         if (hasSecondaryOriginal) ...[
           const SizedBox(height: 8),
           Container(
-            padding: const EdgeInsetsDirectional.only(start: 10, top: 2, bottom: 2),
+            padding: const EdgeInsetsDirectional.only(
+              start: 10,
+              top: 2,
+              bottom: 2,
+            ),
             decoration: BoxDecoration(
               border: BorderDirectional(
                 start: BorderSide(

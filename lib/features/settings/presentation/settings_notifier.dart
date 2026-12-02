@@ -31,7 +31,9 @@ class SettingsState {
       settings: settings ?? this.settings,
       isTestingKey: isTestingKey ?? this.isTestingKey,
       testFeedback: clearFeedback ? null : (testFeedback ?? this.testFeedback),
-      testSucceeded: clearFeedback ? null : (testSucceeded ?? this.testSucceeded),
+      testSucceeded: clearFeedback
+          ? null
+          : (testSucceeded ?? this.testSucceeded),
     );
   }
 }
@@ -94,7 +96,9 @@ class SettingsNotifier extends Notifier<SettingsState> {
     );
     await ref.read(settingsRepositoryProvider).save(candidate);
 
-    final result = await ref.read(translatorServiceProvider).testConnection(candidate);
+    final result = await ref
+        .read(translatorServiceProvider)
+        .testConnection(candidate);
     if (!ref.mounted) return;
     switch (result) {
       case Ok(:final value):

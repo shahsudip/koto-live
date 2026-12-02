@@ -40,7 +40,9 @@ class SileroVadEngine {
       }
 
       final supportDir = await getApplicationSupportDirectory();
-      final modelFile = File('${supportDir.path}${Platform.pathSeparator}silero_vad.onnx');
+      final modelFile = File(
+        '${supportDir.path}${Platform.pathSeparator}silero_vad.onnx',
+      );
       if (!modelFile.existsSync() || modelFile.lengthSync() < 100000) {
         final data = await rootBundle.load('assets/models/silero_vad.onnx');
         await modelFile.writeAsBytes(
@@ -108,7 +110,11 @@ class SileroVadEngine {
         final s = samples[i].clamp(-1.0, 1.0);
         final a = s.abs();
         if (a > peakAbs) peakAbs = a;
-        dst.setInt16(i * 2, (s * 32767.0).round().clamp(-32768, 32767), Endian.little);
+        dst.setInt16(
+          i * 2,
+          (s * 32767.0).round().clamp(-32768, 32767),
+          Endian.little,
+        );
       }
 
       if (peakAbs < 0.008) continue;

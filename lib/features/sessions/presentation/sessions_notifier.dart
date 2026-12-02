@@ -10,7 +10,9 @@ class SessionsNotifier extends Notifier<List<MeetingSession>> {
     return ref.watch(sessionsRepositoryProvider).loadAll();
   }
 
-  Future<Result<void, StorageFailure>> saveSession(MeetingSession session) async {
+  Future<Result<void, StorageFailure>> saveSession(
+    MeetingSession session,
+  ) async {
     final res = await ref.read(sessionsRepositoryProvider).saveSession(session);
     if (!ref.mounted) return const Ok(null);
     switch (res) {
@@ -47,6 +49,7 @@ class SessionsNotifier extends Notifier<List<MeetingSession>> {
   }
 }
 
-final sessionsProvider = NotifierProvider<SessionsNotifier, List<MeetingSession>>(
-  SessionsNotifier.new,
-);
+final sessionsProvider =
+    NotifierProvider<SessionsNotifier, List<MeetingSession>>(
+      SessionsNotifier.new,
+    );

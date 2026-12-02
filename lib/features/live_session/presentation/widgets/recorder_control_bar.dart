@@ -105,7 +105,9 @@ class _DesktopTransportBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final washi = context.washi;
-    final activeLevel = isRecording && !isPaused ? audioLevel.clamp(0.0, 1.0) : 0.0;
+    final activeLevel = isRecording && !isPaused
+        ? audioLevel.clamp(0.0, 1.0)
+        : 0.0;
 
     return DecoratedBox(
       decoration: BoxDecoration(
@@ -113,14 +115,21 @@ class _DesktopTransportBar extends StatelessWidget {
         border: Border(top: BorderSide(color: washi.hairline)),
       ),
       child: Padding(
-        padding: const EdgeInsetsDirectional.symmetric(horizontal: 18, vertical: 12),
+        padding: const EdgeInsetsDirectional.symmetric(
+          horizontal: 18,
+          vertical: 12,
+        ),
         child: Row(
           children: [
             FilledButton.icon(
               onPressed: isSaving ? null : onToggleRecord,
               style: FilledButton.styleFrom(
-                backgroundColor: isRecording ? washi.inkPrimary : washi.vermilion,
-                foregroundColor: isRecording ? washi.paperElevated : Colors.white,
+                backgroundColor: isRecording
+                    ? washi.inkPrimary
+                    : washi.vermilion,
+                foregroundColor: isRecording
+                    ? washi.paperElevated
+                    : Colors.white,
               ),
               icon: isSaving
                   ? const SizedBox(
@@ -192,10 +201,11 @@ class _DesktopTransportBar extends StatelessWidget {
                               child: Text(
                                 d.label,
                                 overflow: TextOverflow.ellipsis,
-                                style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                                  color: washi.inkPrimary,
-                                  fontSize: 13,
-                                ),
+                                style: Theme.of(context).textTheme.bodyMedium
+                                    ?.copyWith(
+                                      color: washi.inkPrimary,
+                                      fontSize: 13,
+                                    ),
                               ),
                             ),
                           )
@@ -247,7 +257,9 @@ class _MobileRecorderDock extends StatelessWidget {
   Widget build(BuildContext context) {
     final washi = context.washi;
     final motion = context.washiMotion;
-    final activeLevel = isRecording && !isPaused ? audioLevel.clamp(0.0, 1.0) : 0.0;
+    final activeLevel = isRecording && !isPaused
+        ? audioLevel.clamp(0.0, 1.0)
+        : 0.0;
 
     return DecoratedBox(
       decoration: BoxDecoration(
@@ -376,7 +388,9 @@ class _MobileRecorderDock extends StatelessWidget {
                           ? 'Saving'
                           : (isRecording ? 'Stop' : 'Tap to Listen'),
                       style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                        color: isRecording ? washi.vermilion : washi.inkSecondary,
+                        color: isRecording
+                            ? washi.vermilion
+                            : washi.inkSecondary,
                         fontWeight: FontWeight.w700,
                       ),
                     ),
@@ -404,7 +418,10 @@ class _ElapsedClockPill extends StatelessWidget {
     final accent = isPaused ? washi.warning : washi.vermilion;
     final bg = isPaused ? washi.warningSoft : washi.vermilionSoft;
     return Container(
-      padding: const EdgeInsetsDirectional.symmetric(horizontal: 9, vertical: 4),
+      padding: const EdgeInsetsDirectional.symmetric(
+        horizontal: 9,
+        vertical: 4,
+      ),
       decoration: BoxDecoration(
         color: bg,
         borderRadius: BorderRadius.circular(20),

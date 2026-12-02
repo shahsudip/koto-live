@@ -46,7 +46,8 @@ void main() {
           speaker: 'Speaker 1',
           startSec: 30,
           endSec: 32,
-          jpText: '\u3059\u308b\u653f\u7b56\u304c\u767a\u8868\u3055\u308c\u305f\u3002',
+          jpText:
+              '\u3059\u308b\u653f\u7b56\u304c\u767a\u8868\u3055\u308c\u305f\u3002',
           enText: 'policies were announced.',
         ),
         ConversationTurn(
@@ -58,7 +59,10 @@ void main() {
         ),
       ];
 
-      final merged = TranscriptFormatter.appendMergingSpeaker(const [], incoming);
+      final merged = TranscriptFormatter.appendMergingSpeaker(
+        const [],
+        incoming,
+      );
       expect(merged.length, 2);
       expect(merged.first.speaker, 'Speaker 1');
       expect(
@@ -106,76 +110,85 @@ void main() {
       expect(AppVersion.isNewer('v1.7.0'), isFalse);
     });
 
-    test('HallucinationGuard detects repetitive loops while allowing normal speech', () {
-      expect(
-        HallucinationGuard.isRepetitiveHallucination(
-          'The coming era will be even more so. The coming era will be even more so. '
-          'The coming era will be even more so. The coming era will be even more so.',
-        ),
-        isTrue,
-      );
-      expect(
-        HallucinationGuard.isRepetitiveHallucination(
-          'What the heck, I am really in a bind here. I have been telling you since yesterday!',
-        ),
-        isFalse,
-      );
-    });
+    test(
+      'HallucinationGuard detects repetitive loops while allowing normal speech',
+      () {
+        expect(
+          HallucinationGuard.isRepetitiveHallucination(
+            'The coming era will be even more so. The coming era will be even more so. '
+            'The coming era will be even more so. The coming era will be even more so.',
+          ),
+          isTrue,
+        );
+        expect(
+          HallucinationGuard.isRepetitiveHallucination(
+            'What the heck, I am really in a bind here. I have been telling you since yesterday!',
+          ),
+          isFalse,
+        );
+      },
+    );
 
-    test('PcmVadChunker catches soft quiet speech and boosts gain without triggering on silence', () {
-      final vad = PcmVadChunker(
-        silenceSec: 0.4,
-        minSpeechSec: 0.3,
-        rmsThreshold: 0.0035,
-        minPeakThreshold: 0.010,
-      );
-      // Generate 0.5s of very quiet speech (amplitude 0.025, ~ -32 dBFS)
-      const quietSamples = 8000;
-      final quietPcm = Uint8List(quietSamples * 2);
-      final bd = ByteData.sublistView(quietPcm);
-      for (var i = 0; i < quietSamples; i++) {
-        final v = (0.025 * 32767.0 * (i.isEven ? 1.0 : -1.0)).round();
-        bd.setInt16(i * 2, v, Endian.little);
-      }
-      final silencePcm = Uint8List(quietSamples * 2);
+    test(
+      'PcmVadChunker catches soft quiet speech and boosts gain without triggering on silence',
+      () {
+        final vad = PcmVadChunker(
+          silenceSec: 0.4,
+          minSpeechSec: 0.3,
+          rmsThreshold: 0.0035,
+          minPeakThreshold: 0.010,
+        );
+        // Generate 0.5s of very quiet speech (amplitude 0.025, ~ -32 dBFS)
+        const quietSamples = 8000;
+        final quietPcm = Uint8List(quietSamples * 2);
+        final bd = ByteData.sublistView(quietPcm);
+        for (var i = 0; i < quietSamples; i++) {
+          final v = (0.025 * 32767.0 * (i.isEven ? 1.0 : -1.0)).round();
+          bd.setInt16(i * 2, v, Endian.little);
+        }
+        final silencePcm = Uint8List(quietSamples * 2);
 
-      final (_, midChunk) = vad.feedPcm16(quietPcm, 0.5);
-      expect(midChunk, isNull);
-      final (_, emitted) = vad.feedPcm16(silencePcm, 1);
-      expect(emitted, isNotNull);
+        final (_, midChunk) = vad.feedPcm16(quietPcm, 0.5);
+        expect(midChunk, isNull);
+        final (_, emitted) = vad.feedPcm16(silencePcm, 1);
+        expect(emitted, isNotNull);
 
-      // Verify automatic gain boost amplified the quiet signal well above original 0.025
-      final wavBd = ByteData.sublistView(emitted!.wavBytes, 44);
-      var boostedPeak = 0;
-      for (var i = 0; i < 4000; i++) {
-        final a = wavBd.getInt16(i * 2, Endian.little).abs();
-        if (a > boostedPeak) boostedPeak = a;
-      }
-      expect(boostedPeak, greaterThan(6000));
-    });
+        // Verify automatic gain boost amplified the quiet signal well above original 0.025
+        final wavBd = ByteData.sublistView(emitted!.wavBytes, 44);
+        var boostedPeak = 0;
+        for (var i = 0; i < 4000; i++) {
+          final a = wavBd.getInt16(i * 2, Endian.little).abs();
+          if (a > boostedPeak) boostedPeak = a;
+        }
+        expect(boostedPeak, greaterThan(6000));
+      },
+    );
   });
 
   group('Design System & Adaptive Breakpoints', () {
-    test('WashiColors meet WCAG AA (4.5:1) for primary and secondary ink in light & dark', () {
-      for (final palette in const [WashiColors.light, WashiColors.dark]) {
-        expect(
-          _contrastRatio(palette.inkPrimary, palette.paper),
-          greaterThanOrEqualTo(4.5),
-        );
-        expect(
-          _contrastRatio(palette.inkPrimary, palette.paperElevated),
-          greaterThanOrEqualTo(4.5),
-        );
-        expect(
-          _contrastRatio(palette.inkSecondary, palette.paper),
-          greaterThanOrEqualTo(4.5),
-        );
-        expect(
-          _contrastRatio(palette.inkSecondary, palette.paperElevated),
-          greaterThanOrEqualTo(4.5),
-        );
-      }
-    });
+    test(
+      'WashiColors meet WCAG AA (4.5:1) for primary and secondary ink in light & dark',
+      () {
+        for (final palette in const [WashiColors.light, WashiColors.dark]) {
+          expect(
+            _contrastRatio(palette.inkPrimary, palette.paper),
+            greaterThanOrEqualTo(4.5),
+          );
+          expect(
+            _contrastRatio(palette.inkPrimary, palette.paperElevated),
+            greaterThanOrEqualTo(4.5),
+          );
+          expect(
+            _contrastRatio(palette.inkSecondary, palette.paper),
+            greaterThanOrEqualTo(4.5),
+          );
+          expect(
+            _contrastRatio(palette.inkSecondary, palette.paperElevated),
+            greaterThanOrEqualTo(4.5),
+          );
+        }
+      },
+    );
 
     test('WindowSizeClass maps Material 3 width breakpoints cleanly', () {
       expect(windowSizeClassForWidth(360), WindowSizeClass.compact);
@@ -197,27 +210,30 @@ void main() {
     });
   });
 
-  testWidgets('KotoLiveApp renders native Studio toolbar and opens Settings dialog', (tester) async {
-    SharedPreferences.setMockInitialValues({});
-    final prefs = await SharedPreferences.getInstance();
+  testWidgets(
+    'KotoLiveApp renders native Studio toolbar and opens Settings dialog',
+    (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      final prefs = await SharedPreferences.getInstance();
 
-    await tester.pumpWidget(
-      ProviderScope(
-        overrides: [
-          sharedPreferencesProvider.overrideWithValue(prefs),
-        ],
-        child: const KotoLiveApp(),
-      ),
-    );
-    await tester.pumpAndSettle();
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            sharedPreferencesProvider.overrideWithValue(prefs),
+          ],
+          child: const KotoLiveApp(),
+        ),
+      );
+      await tester.pumpAndSettle();
 
-    expect(find.text('Koto Live'), findsOneWidget);
-    expect(find.text('Start Listening'), findsOneWidget);
+      expect(find.text('Koto Live'), findsOneWidget);
+      expect(find.text('Start Listening'), findsOneWidget);
 
-    await tester.tap(find.byTooltip('Settings'));
-    await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Settings'));
+      await tester.pumpAndSettle();
 
-    expect(find.text('Settings'), findsOneWidget);
-    expect(find.text('Translation Engine'), findsOneWidget);
-  });
+      expect(find.text('Settings'), findsOneWidget);
+      expect(find.text('Translation Engine'), findsOneWidget);
+    },
+  );
 }

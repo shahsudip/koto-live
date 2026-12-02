@@ -184,8 +184,7 @@ class _SessionsScreenState extends ConsumerState<SessionsScreen> {
                     decoration: InputDecoration(
                       isDense: true,
                       prefixIcon: const Icon(Icons.search_rounded, size: 18),
-                      hintText:
-                          'Search transcripts, speakers, or summaries...',
+                      hintText: 'Search transcripts, speakers, or summaries...',
                       suffixIcon: _searchQuery.isEmpty
                           ? null
                           : IconButton(
@@ -480,9 +479,10 @@ class _SessionList extends StatelessWidget {
                           preview,
                           maxLines: 2,
                           overflow: TextOverflow.ellipsis,
-                          style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                            fontSize: 13,
-                          ),
+                          style: Theme.of(context).textTheme.bodyMedium
+                              ?.copyWith(
+                                fontSize: 13,
+                              ),
                         ),
                         const SizedBox(height: 6),
                         Text(
@@ -545,7 +545,10 @@ class _EnhancedBadge extends StatelessWidget {
   Widget build(BuildContext context) {
     final washi = context.washi;
     return Container(
-      padding: const EdgeInsetsDirectional.symmetric(horizontal: 7, vertical: 2),
+      padding: const EdgeInsetsDirectional.symmetric(
+        horizontal: 7,
+        vertical: 2,
+      ),
       decoration: BoxDecoration(
         color: washi.successSoft,
         borderRadius: BorderRadius.circular(12),
@@ -717,11 +720,12 @@ class _SessionDetailState extends State<_SessionDetail> {
                           const SizedBox(width: 6),
                           Text(
                             'AI SUMMARY',
-                            style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                              color: washi.vermilion,
-                              fontWeight: FontWeight.w700,
-                              letterSpacing: 0.8,
-                            ),
+                            style: Theme.of(context).textTheme.labelSmall
+                                ?.copyWith(
+                                  color: washi.vermilion,
+                                  fontWeight: FontWeight.w700,
+                                  letterSpacing: 0.8,
+                                ),
                           ),
                           const Spacer(),
                           IconButton(

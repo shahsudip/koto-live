@@ -19,11 +19,12 @@ class SessionsRepository {
     try {
       final decoded = jsonDecode(raw);
       if (decoded is! List) return const [];
-      final sessions = decoded
-          .whereType<Map<String, dynamic>>()
-          .map(MeetingSession.fromJson)
-          .toList()
-        ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+      final sessions =
+          decoded
+              .whereType<Map<String, dynamic>>()
+              .map(MeetingSession.fromJson)
+              .toList()
+            ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
       return List<MeetingSession>.unmodifiable(sessions);
     } on FormatException {
       return const [];
@@ -42,20 +43,34 @@ class SessionsRepository {
       );
       return Ok(List<MeetingSession>.unmodifiable(updated));
     } on Exception catch (e) {
-      return Err(StorageFailure(code: 'session_write', message: 'Failed to save session: $e'));
+      return Err(
+        StorageFailure(
+          code: 'session_write',
+          message: 'Failed to save session: $e',
+        ),
+      );
     }
   }
 
-  Future<Result<List<MeetingSession>, StorageFailure>> deleteSession(String id) async {
+  Future<Result<List<MeetingSession>, StorageFailure>> deleteSession(
+    String id,
+  ) async {
     try {
-      final updated = loadAll().where((s) => s.id != id).toList(growable: false);
+      final updated = loadAll()
+          .where((s) => s.id != id)
+          .toList(growable: false);
       await _prefs.setString(
         _storageKey,
         jsonEncode(updated.map((s) => s.toJson()).toList(growable: false)),
       );
       return Ok(List<MeetingSession>.unmodifiable(updated));
     } on Exception catch (e) {
-      return Err(StorageFailure(code: 'session_delete', message: 'Failed to delete session: $e'));
+      return Err(
+        StorageFailure(
+          code: 'session_delete',
+          message: 'Failed to delete session: $e',
+        ),
+      );
     }
   }
 }

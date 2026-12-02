@@ -81,15 +81,21 @@ class _LanguagePickerBody extends ConsumerWidget {
               for (final (src, dst, label) in _presets)
                 ChoiceChip(
                   label: Text(label),
-                  selected: settings.sourceLanguage == src &&
+                  selected:
+                      settings.sourceLanguage == src &&
                       settings.targetLanguage == dst,
                   onSelected: (_) {
-                    haptics.fire(haptics.select, enabled: settings.hapticsEnabled);
+                    haptics.fire(
+                      haptics.select,
+                      enabled: settings.hapticsEnabled,
+                    );
                     unawaited(
-                      ref.read(settingsProvider.notifier).setLanguages(
-                        sourceLanguage: src,
-                        targetLanguage: dst,
-                      ),
+                      ref
+                          .read(settingsProvider.notifier)
+                          .setLanguages(
+                            sourceLanguage: src,
+                            targetLanguage: dst,
+                          ),
                     );
                   },
                 ),
@@ -116,12 +122,17 @@ class _LanguagePickerBody extends ConsumerWidget {
                       .toList(growable: false),
                   onChanged: (val) {
                     if (val == null) return;
-                    haptics.fire(haptics.select, enabled: settings.hapticsEnabled);
+                    haptics.fire(
+                      haptics.select,
+                      enabled: settings.hapticsEnabled,
+                    );
                     unawaited(
-                      ref.read(settingsProvider.notifier).setLanguages(
-                        sourceLanguage: val,
-                        targetLanguage: settings.targetLanguage,
-                      ),
+                      ref
+                          .read(settingsProvider.notifier)
+                          .setLanguages(
+                            sourceLanguage: val,
+                            targetLanguage: settings.targetLanguage,
+                          ),
                     );
                   },
                 ),
@@ -161,12 +172,17 @@ class _LanguagePickerBody extends ConsumerWidget {
                       .toList(growable: false),
                   onChanged: (val) {
                     if (val == null) return;
-                    haptics.fire(haptics.select, enabled: settings.hapticsEnabled);
+                    haptics.fire(
+                      haptics.select,
+                      enabled: settings.hapticsEnabled,
+                    );
                     unawaited(
-                      ref.read(settingsProvider.notifier).setLanguages(
-                        sourceLanguage: settings.sourceLanguage,
-                        targetLanguage: val,
-                      ),
+                      ref
+                          .read(settingsProvider.notifier)
+                          .setLanguages(
+                            sourceLanguage: settings.sourceLanguage,
+                            targetLanguage: val,
+                          ),
                     );
                   },
                 ),

@@ -81,7 +81,9 @@ abstract final class ApiKeyInspector {
         providerLabel: 'Google AI Studio',
         suggestedUseVertexAi: false,
         canAttemptCall: cleaned.length >= 25,
-        severity: cleaned.length >= 25 ? ApiKeySeverity.ready : ApiKeySeverity.warning,
+        severity: cleaned.length >= 25
+            ? ApiKeySeverity.ready
+            : ApiKeySeverity.warning,
         headline: cleaned.length >= 25
             ? 'Google AI Studio key detected — Vertex AI mode turned off automatically'
             : 'This AIza... key looks cut off',
@@ -105,7 +107,8 @@ abstract final class ApiKeyInspector {
         suggestedUseVertexAi: true,
         canAttemptCall: cleaned.length >= 25,
         severity: ApiKeySeverity.info,
-        headline: 'Google Cloud / Vertex AI key detected — Vertex AI mode enabled',
+        headline:
+            'Google Cloud / Vertex AI key detected — Vertex AI mode enabled',
         guidance:
             'This key uses your Google Cloud billing credits. If Test Connection returns a 403 error, follow the 2 quick steps below.',
         steps: const [
