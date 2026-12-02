@@ -1,4 +1,6 @@
-# Koto Live — Native Multi-Language Live Studio (`v1.6.0`)
+![Koto Live — Live AI Translator](docs/images/koto_live_promo_banner.jpg)
+
+# Koto Live — Native Multi-Language Live Studio (`v1.7.1`)
 
 A compact, native **Windows Desktop**, **Android**, and **Web / iPhone (PWA)** live conversation studio powered by **Vertex AI / Gemini** (`gemini-3.5-transcribe` + `gemini-3.5-flash-lite`) + local **Silero VAD (ONNX)** + local **WeSpeaker Voiceprints**.
 
@@ -6,7 +8,7 @@ Captures live audio directly from **Zoom, Microsoft Teams, Google Meet, YouTube,
 
 ---
 
-## Direct Downloads — Always Latest (`v1.6.0`)
+## Direct Downloads — Always Latest (`v1.7.1`)
 
 No Git clone or GitHub login needed — links always point to the newest release ([All Releases](https://github.com/shahsudip/koto-live-releases/releases/latest)):
 
@@ -19,8 +21,8 @@ No Git clone or GitHub login needed — links always point to the newest release
 
 ---
 
-## What's New in `v1.6.0` (Native Desktop & Mobile UI Redesign)
-- **Native Desktop Utility Layout**: Removed the webpage sidebar completely — compact `840x580` default window, 52px native toolbar, tactile transport dock with segmented VU meter, slide-over Archive panel, and native Settings dialog.
-- **Pixel-Recorder Mobile Dock**: Full-bleed live transcript canvas with a centered 66px circular vermilion Record/Stop button and native modal bottom sheets for Sessions & Settings.
-- **Local Neural WeSpeaker Voiceprints + Silero VAD**: Remembers `Speaker 1..10+` by voice across scenes/meetings while filtering BGM and noise.
-- **Audio-Grounded 2-Step High-Accuracy Engine**: `gemini-3.5-transcribe` verbatim dialect hearing + `gemini-3.5-flash-lite` contextual translation + full original `.wav` recording & Background Studio Enhancement.
+## What's New in `v1.7.1`
+- **Multi-Speaker Diarization Fix**: Tightened WeSpeaker voiceprint threshold (`0.66`), added 2-half multi-speaker split detection, and removed single-speaker prompt bias.
+- **Native Mobile App UI & Runtime Permissions**: 3-tab Material 3 `NavigationBar` (`Studio`, `Recordings`, `Settings`), real-time scrolling audio waveform, compact grouped Settings screen, and runtime Android Microphone/Storage permission flow.
+- **Native Desktop Utility Layout**: Compact `840x580` default window, 52px toolbar, WASAPI auto-reconnect on headphone/speaker switch, floating Mini-Caption Overlay, slide-over Archive panel, and compact Settings dialog.
+- **Instant Start & Smooth Rendering**: Non-blocking background WeSpeaker download and isolated `audioLevel` rebuilds.
