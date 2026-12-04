@@ -46,7 +46,18 @@ class _MiniCaptionOverlayState extends ConsumerState<MiniCaptionOverlay> {
 
   @override
   Widget build(BuildContext context) {
-    final live = ref.watch(liveSessionProvider);
+    final isRecording = ref.watch(
+      liveSessionProvider.select((s) => s.isRecording),
+    );
+    final isPaused = ref.watch(liveSessionProvider.select((s) => s.isPaused));
+    final isSaving = ref.watch(liveSessionProvider.select((s) => s.isSaving));
+    final turns = ref.watch(liveSessionProvider.select((s) => s.turns));
+    final interim = ref.watch(
+      liveSessionProvider.select((s) => s.interimTranscript),
+    );
+    final errorMessage = ref.watch(
+      liveSessionProvider.select((s) => s.errorMessage),
+    );
     final overlay = ref.watch(overlayModeProvider);
     final showOriginal = ref.watch(
       settingsProvider.select((s) => s.settings.showJapanese),
@@ -65,7 +76,7 @@ class _MiniCaptionOverlayState extends ConsumerState<MiniCaptionOverlay> {
         (_, _) => _scrollToEnd(),
       );
 
-    final latestTurn = live.turns.isEmpty ? null : live.turns.last;
+    final latestTurn = turns.isEmpty ? null : turns.last;
 
     return Scaffold(
       backgroundColor: washi.paper,
@@ -101,7 +112,7 @@ class _MiniCaptionOverlayState extends ConsumerState<MiniCaptionOverlay> {
                       width: 8,
                       height: 8,
                       decoration: BoxDecoration(
-                        color: live.isRecording && !live.isPaused
+                        color: isRecording && !isPaused
                             ? washi.vermilion
                             : washi.inkMuted,
                         shape: BoxShape.circle,
@@ -112,7 +123,7 @@ class _MiniCaptionOverlayState extends ConsumerState<MiniCaptionOverlay> {
                       child: Text(
                         latestTurn != null
                             ? latestTurn.speaker
-                            : (live.isRecording ? 'Listening...' : 'Koto Live'),
+                            : (isRecording ? 'Listening...' : 'Koto Live'),
                         overflow: TextOverflow.ellipsis,
                         style: Theme.of(context).textTheme.labelMedium
                             ?.copyWith(
@@ -178,7 +189,7 @@ class _MiniCaptionOverlayState extends ConsumerState<MiniCaptionOverlay> {
                       ),
                     ),
                     IconButton(
-                      tooltip: live.isRecording
+                      tooltip: isRecording
                           ? 'Stop & Archive'
                           : 'Start Listening',
                       iconSize: 18,
@@ -187,28 +198,26 @@ class _MiniCaptionOverlayState extends ConsumerState<MiniCaptionOverlay> {
                         minWidth: 30,
                         minHeight: 30,
                       ),
-                      onPressed: live.isSaving
+                      onPressed: isSaving
                           ? null
                           : () {
                               final n = ref.read(liveSessionProvider.notifier);
                               unawaited(
-                                live.isRecording
+                                isRecording
                                     ? n.stopAndSave()
                                     : n.startRecording(),
                               );
                             },
                       icon: Icon(
-                        live.isRecording
+                        isRecording
                             ? Icons.stop_rounded
                             : Icons.fiber_manual_record_rounded,
-                        color: live.isRecording
-                            ? washi.inkPrimary
-                            : washi.vermilion,
+                        color: isRecording ? washi.inkPrimary : washi.vermilion,
                       ),
                     ),
-                    if (live.isRecording)
+                    if (isRecording)
                       IconButton(
-                        tooltip: live.isPaused ? 'Resume' : 'Pause',
+                        tooltip: isPaused ? 'Resume' : 'Pause',
                         iconSize: 18,
                         padding: EdgeInsets.zero,
                         constraints: const BoxConstraints(
@@ -223,7 +232,7 @@ class _MiniCaptionOverlayState extends ConsumerState<MiniCaptionOverlay> {
                           );
                         },
                         icon: Icon(
-                          live.isPaused
+                          isPaused
                               ? Icons.play_arrow_rounded
                               : Icons.pause_rounded,
                           color: washi.inkPrimary,
@@ -252,15 +261,15 @@ class _MiniCaptionOverlayState extends ConsumerState<MiniCaptionOverlay> {
               ),
             ),
             Expanded(
-              child: latestTurn == null
+              child: latestTurn == null && interim.isEmpty
                   ? Center(
                       child: Padding(
                         padding: const EdgeInsetsDirectional.symmetric(
                           horizontal: 16,
                         ),
                         child: Text(
-                          live.errorMessage ??
-                              (live.isRecording
+                          errorMessage ??
+                              (isRecording
                                   ? 'Listening for live speech...'
                                   : 'Click the red dot to start live captions.'),
                           textAlign: TextAlign.center,
@@ -277,29 +286,42 @@ class _MiniCaptionOverlayState extends ConsumerState<MiniCaptionOverlay> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          SelectableText(
-                            latestTurn.enText.isNotEmpty
-                                ? latestTurn.enText
-                                : latestTurn.jpText,
-                            style: Theme.of(context).textTheme.bodyLarge
-                                ?.copyWith(
-                                  fontSize: 15.5,
-                                  height: 1.45,
-                                  fontWeight: FontWeight.w500,
-                                  color: washi.inkPrimary,
-                                ),
-                          ),
-                          if (showOriginal &&
-                              latestTurn.jpText.isNotEmpty &&
-                              latestTurn.jpText != latestTurn.enText) ...[
-                            const SizedBox(height: 6),
+                          if (latestTurn != null) ...[
                             SelectableText(
-                              latestTurn.jpText,
-                              style: GoogleFonts.notoSansJp(
-                                fontSize: 12.5,
-                                height: 1.45,
-                                color: washi.inkSecondary,
+                              latestTurn.enText.isNotEmpty
+                                  ? latestTurn.enText
+                                  : latestTurn.jpText,
+                              style: Theme.of(context).textTheme.bodyLarge
+                                  ?.copyWith(
+                                    fontSize: 15.5,
+                                    height: 1.45,
+                                    fontWeight: FontWeight.w500,
+                                    color: washi.inkPrimary,
+                                  ),
+                            ),
+                            if (showOriginal &&
+                                latestTurn.jpText.isNotEmpty &&
+                                latestTurn.jpText != latestTurn.enText) ...[
+                              const SizedBox(height: 6),
+                              SelectableText(
+                                latestTurn.jpText,
+                                style: GoogleFonts.notoSansJp(
+                                  fontSize: 12.5,
+                                  height: 1.45,
+                                  color: washi.inkSecondary,
+                                ),
                               ),
+                            ],
+                          ],
+                          if (interim.isNotEmpty) ...[
+                            if (latestTurn != null) const SizedBox(height: 6),
+                            Text(
+                              interim,
+                              style: Theme.of(context).textTheme.bodyMedium
+                                  ?.copyWith(
+                                    color: washi.inkSecondary,
+                                    fontStyle: FontStyle.italic,
+                                  ),
                             ),
                           ],
                         ],

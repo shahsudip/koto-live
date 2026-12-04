@@ -10,8 +10,10 @@ class LiveSessionState {
     this.isPaused = false,
     this.isTranslating = false,
     this.isSaving = false,
+    this.isLiveStreaming = false,
     this.audioLevel = 0,
     this.elapsedSeconds = 0,
+    this.interimTranscript = '',
     this.turns = const [],
     this.inputDevices = const [],
     this.selectedDeviceId,
@@ -23,8 +25,10 @@ class LiveSessionState {
   final bool isPaused;
   final bool isTranslating;
   final bool isSaving;
+  final bool isLiveStreaming;
   final double audioLevel;
   final int elapsedSeconds;
+  final String interimTranscript;
   final List<ConversationTurn> turns;
   final List<AudioInputOption> inputDevices;
   final String? selectedDeviceId;
@@ -42,8 +46,10 @@ class LiveSessionState {
     bool? isPaused,
     bool? isTranslating,
     bool? isSaving,
+    bool? isLiveStreaming,
     double? audioLevel,
     int? elapsedSeconds,
+    String? interimTranscript,
     List<ConversationTurn>? turns,
     List<AudioInputOption>? inputDevices,
     String? selectedDeviceId,
@@ -56,8 +62,10 @@ class LiveSessionState {
       isPaused: isPaused ?? this.isPaused,
       isTranslating: isTranslating ?? this.isTranslating,
       isSaving: isSaving ?? this.isSaving,
+      isLiveStreaming: isLiveStreaming ?? this.isLiveStreaming,
       audioLevel: audioLevel ?? this.audioLevel,
       elapsedSeconds: elapsedSeconds ?? this.elapsedSeconds,
+      interimTranscript: interimTranscript ?? this.interimTranscript,
       turns: turns ?? this.turns,
       inputDevices: inputDevices ?? this.inputDevices,
       selectedDeviceId: selectedDeviceId ?? this.selectedDeviceId,

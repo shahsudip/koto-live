@@ -1,6 +1,6 @@
 /// Single source of truth for Koto Live version metadata and release repo coordinates.
 abstract final class AppVersion {
-  static const String current = '1.7.1';
+  static const String current = '1.8.0';
   static const String releasesRepo = 'shahsudip/koto-live-releases';
   static const String latestReleaseApi =
       'https://api.github.com/repos/$releasesRepo/releases/latest';
@@ -8,11 +8,10 @@ abstract final class AppVersion {
       'https://github.com/$releasesRepo/releases/latest';
 
   static const String whatsNewCurrent = '''
-- Fixed multi-speaker diarization: tightened WeSpeaker voiceprint threshold (0.66), added 2-half multi-speaker split detection, and removed Speaker 1 prompt bias
-- Instant Start Listening: WeSpeaker model now downloads/loads asynchronously in the background without ever blocking recording startup
-- Smooth low-CPU rendering: isolated live audioLevel updates to the waveform/VU bar so transcripts never rebuild on audio ticks
-- Windows WASAPI auto-reconnects if headphones/speakers switch mid-session, Mini-Overlay restores cleanly to 840x580, and Windows now includes the compact native Settings screen
-- Android: recording only requires Microphone permission (declining Storage no longer blocks recording)''';
+- Gemini Live Transcribe (`gemini-3.5-transcribe-live`): real-time word-by-word WebSocket streaming captions + fast ~300ms text translation for AI Studio (`AIza...`) keys, with automatic REST 2-Step fallback for Vertex AI Express (`AQ...`) keys
+- Live Italic Interim Caption Strip: shows mid-sentence speech live above the controls without rebuilding the transcript list
+- Hybrid VAD (`audioStreamEnd`): cleanly finalizes sentences on pause and stop
+- Includes all v1.7.1 multi-speaker diarization, non-blocking WeSpeaker load, WASAPI auto-reconnect, and compact native Settings improvements''';
 
   /// Returns true when [remoteTag] (e.g. `v1.7.0`) is strictly newer than [localVersion].
   static bool isNewer(String remoteTag, {String localVersion = current}) {

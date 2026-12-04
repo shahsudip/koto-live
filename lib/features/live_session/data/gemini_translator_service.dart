@@ -26,6 +26,16 @@ abstract interface class TranslatorService {
     String? detectedSpeaker,
   });
 
+  /// Fast text-only translation used for finalized lines from `gemini-3.5-transcribe-live`.
+  Future<Result<List<ConversationTurn>, TranslationFailure>> translateTextLine({
+    required String verbatimText,
+    required double startSec,
+    required double endSec,
+    required AppSettings settings,
+    required List<String> knownSpeakers,
+    required List<String> recentContext,
+  });
+
   Future<Result<String, TranslationFailure>> summarizeConversation({
     required List<ConversationTurn> turns,
     required AppSettings settings,
@@ -540,6 +550,87 @@ class GeminiTranslatorService implements TranslatorService {
         ],
       },
     );
+  }
+
+  @override
+  Future<Result<List<ConversationTurn>, TranslationFailure>> translateTextLine({
+    required String verbatimText,
+    required double startSec,
+    required double endSec,
+    required AppSettings settings,
+    required List<String> knownSpeakers,
+    required List<String> recentContext,
+  }) async {
+    final cleaned = verbatimText.trim();
+    if (cleaned.isEmpty ||
+        HallucinationGuard.isRepetitiveHallucination(cleaned)) {
+      return const Ok([]);
+    }
+
+    final srcLang = settings.sourceLanguage;
+    final dstLang = settings.targetLanguage;
+    final glossary = settings.glossary.trim();
+    final sysPrompt = StringBuffer()
+      ..writeln(
+        'You are a fast, accurate real-time translator ($srcLang -> $dstLang).',
+      )
+      ..writeln(
+        'Translate the live transcript line into natural, idiomatic $dstLang preserving dialect and tone.',
+      )
+      ..writeln(
+        'Return ONLY valid JSON: {"has_speech": true, "turns": [{"speaker": "Speaker N", "jp": "...", "en": "..."}]}.',
+      );
+    if (glossary.isNotEmpty) {
+      sysPrompt
+        ..writeln()
+        ..writeln('Domain Glossary:')
+        ..writeln(glossary);
+    }
+
+    final userPrompt = StringBuffer();
+    if (knownSpeakers.isNotEmpty) {
+      userPrompt.writeln('Known speakers: ${knownSpeakers.join(', ')}.');
+    }
+    if (recentContext.isNotEmpty) {
+      userPrompt
+        ..writeln('Recent lines (context only):')
+        ..writeln(recentContext.join('\n'));
+    }
+    userPrompt.writeln('Live transcript line to translate:\n$cleaned');
+
+    final res = await _postGenerateContent(
+      settings: settings,
+      body: {
+        'systemInstruction': {
+          'parts': [
+            {'text': sysPrompt.toString()},
+          ],
+        },
+        'contents': [
+          {
+            'role': 'user',
+            'parts': [
+              {'text': userPrompt.toString()},
+            ],
+          },
+        ],
+        'generationConfig': {
+          'temperature': 0.1,
+          'thinkingConfig': {'thinkingLevel': 'LOW'},
+        },
+      },
+    );
+
+    return switch (res) {
+      Err(:final failure) => Err(failure),
+      Ok(:final value) => Ok(
+        parseTurnsJson(value, startSec: startSec, endSec: endSec)
+            .where(
+              (t) => !HallucinationGuard.isRepetitiveHallucination(t.enText),
+            )
+            .toList(growable: false),
+      ),
+    };
   }
 
   /// Pure JSON parser for multi-speaker turn responses (unit-tested directly).

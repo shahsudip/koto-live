@@ -43,6 +43,9 @@ abstract interface class AudioCaptureService {
   Stream<CapturedAudioChunk> get chunks;
   Stream<double> get levels;
 
+  /// Continuous 16 kHz mono PCM16 audio frames for real-time WebSocket streaming.
+  Stream<Uint8List> get rawPcmStream;
+
   Future<List<AudioInputOption>> listInputDevices();
 
   Future<Result<void, AudioCaptureFailure>> start({String? deviceId});
@@ -244,6 +247,8 @@ class RecordAudioCaptureService implements AudioCaptureService {
       StreamController<CapturedAudioChunk>.broadcast();
   final StreamController<double> _levelCtrl =
       StreamController<double>.broadcast();
+  final StreamController<Uint8List> _rawPcmCtrl =
+      StreamController<Uint8List>.broadcast();
 
   StreamSubscription<Uint8List>? _pcmSub;
   StreamSubscription<dynamic>? _loopbackSub;
@@ -263,6 +268,9 @@ class RecordAudioCaptureService implements AudioCaptureService {
 
   @override
   Stream<double> get levels => _levelCtrl.stream;
+
+  @override
+  Stream<Uint8List> get rawPcmStream => _rawPcmCtrl.stream;
 
   @override
   Future<List<AudioInputOption>> listInputDevices() async {
@@ -295,6 +303,9 @@ class RecordAudioCaptureService implements AudioCaptureService {
     }
     if (_fullPcmBuffer.length + pcmBytes.length <= _maxFullPcmBytes) {
       _fullPcmBuffer.add(pcmBytes);
+    }
+    if (_rawPcmCtrl.hasListener) {
+      _rawPcmCtrl.add(pcmBytes);
     }
     final silero = _sileroVad;
     if (silero != null) {
@@ -457,6 +468,7 @@ class RecordAudioCaptureService implements AudioCaptureService {
     await _recorder.dispose();
     await _chunkCtrl.close();
     await _levelCtrl.close();
+    await _rawPcmCtrl.close();
   }
 }
 

@@ -104,10 +104,10 @@ void main() {
     });
 
     test('AppVersion.isNewer compares semantic versions accurately', () {
-      expect(AppVersion.isNewer('v1.8.0'), isTrue);
+      expect(AppVersion.isNewer('v1.9.0'), isTrue);
       expect(AppVersion.isNewer('v2.0.0', localVersion: '1.9.9'), isTrue);
-      expect(AppVersion.isNewer('v1.7.1'), isFalse);
-      expect(AppVersion.isNewer('v1.7.0'), isFalse);
+      expect(AppVersion.isNewer('v1.8.0'), isFalse);
+      expect(AppVersion.isNewer('v1.7.9'), isFalse);
     });
 
     test(

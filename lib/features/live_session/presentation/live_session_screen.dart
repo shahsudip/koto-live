@@ -324,6 +324,44 @@ class _LiveSessionScreenState extends ConsumerState<LiveSessionScreen> {
                 ),
               ),
             ),
+            Consumer(
+              builder: (context, ref, _) {
+                final interim = ref.watch(
+                  liveSessionProvider.select((s) => s.interimTranscript),
+                );
+                if (interim.isEmpty) return const SizedBox.shrink();
+                return Container(
+                  width: double.infinity,
+                  color: washi.paperElevated,
+                  padding: const EdgeInsetsDirectional.symmetric(
+                    horizontal: 20,
+                    vertical: 8,
+                  ),
+                  child: Row(
+                    children: [
+                      Icon(
+                        Icons.hearing_rounded,
+                        size: 15,
+                        color: washi.vermilion,
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          interim,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: Theme.of(context).textTheme.bodyMedium
+                              ?.copyWith(
+                                color: washi.inkSecondary,
+                                fontStyle: FontStyle.italic,
+                              ),
+                        ),
+                      ),
+                    ],
+                  ),
+                );
+              },
+            ),
             if (statusMessage.isNotEmpty && (isRecording || isSaving))
               Padding(
                 padding: const EdgeInsetsDirectional.symmetric(

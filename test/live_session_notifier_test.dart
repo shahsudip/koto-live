@@ -23,6 +23,8 @@ class _FakeAudioCapture implements AudioCaptureService {
       StreamController<CapturedAudioChunk>.broadcast();
   final StreamController<double> levelCtrl =
       StreamController<double>.broadcast();
+  final StreamController<Uint8List> rawPcmCtrl =
+      StreamController<Uint8List>.broadcast();
   bool started = false;
   bool paused = false;
 
@@ -31,6 +33,9 @@ class _FakeAudioCapture implements AudioCaptureService {
 
   @override
   Stream<double> get levels => levelCtrl.stream;
+
+  @override
+  Stream<Uint8List> get rawPcmStream => rawPcmCtrl.stream;
 
   @override
   Future<List<AudioInputOption>> listInputDevices() async => const [
@@ -61,6 +66,7 @@ class _FakeAudioCapture implements AudioCaptureService {
   Future<void> dispose() async {
     await chunkCtrl.close();
     await levelCtrl.close();
+    await rawPcmCtrl.close();
   }
 }
 
@@ -82,6 +88,19 @@ class _FakeTranslator implements TranslatorService {
     required List<String> knownSpeakers,
     required List<String> recentContext,
     String? detectedSpeaker,
+  }) async {
+    if (responses.isEmpty) return const Ok([]);
+    return responses.removeAt(0);
+  }
+
+  @override
+  Future<Result<List<ConversationTurn>, TranslationFailure>> translateTextLine({
+    required String verbatimText,
+    required double startSec,
+    required double endSec,
+    required AppSettings settings,
+    required List<String> knownSpeakers,
+    required List<String> recentContext,
   }) async {
     if (responses.isEmpty) return const Ok([]);
     return responses.removeAt(0);

@@ -9,6 +9,7 @@ import 'package:koto_live/core/services/session_file_store_web.dart'
     if (dart.library.io) 'package:koto_live/core/services/session_file_store_io.dart';
 import 'package:koto_live/features/live_session/data/audio_recorder_service.dart';
 import 'package:koto_live/features/live_session/data/gemini_translator_service.dart';
+import 'package:koto_live/features/live_session/data/live_transcribe_service.dart';
 import 'package:koto_live/features/live_session/presentation/live_session_state.dart';
 import 'package:koto_live/features/sessions/domain/conversation_turn.dart';
 import 'package:koto_live/features/sessions/domain/meeting_session.dart';
@@ -19,9 +20,13 @@ import 'package:koto_live/features/settings/presentation/settings_notifier.dart'
 class LiveSessionNotifier extends Notifier<LiveSessionState> {
   StreamSubscription<CapturedAudioChunk>? _chunkSub;
   StreamSubscription<double>? _levelSub;
+  StreamSubscription<Uint8List>? _rawPcmSub;
+  StreamSubscription<LiveTranscriptEvent>? _liveEventSub;
   Timer? _elapsedTimer;
   final List<CapturedAudioChunk> _pendingQueue = [];
+  final List<String> _pendingLiveTexts = [];
   bool _processingQueue = false;
+  bool _processingLiveTexts = false;
   final List<String> _knownSpeakers = [];
   final List<String> _recentContext = [];
   String _lastEmittedEn = '';
@@ -37,9 +42,13 @@ class LiveSessionNotifier extends Notifier<LiveSessionState> {
   void _cleanupStreams() {
     unawaited(_chunkSub?.cancel());
     unawaited(_levelSub?.cancel());
+    unawaited(_rawPcmSub?.cancel());
+    unawaited(_liveEventSub?.cancel());
     _elapsedTimer?.cancel();
     _chunkSub = null;
     _levelSub = null;
+    _rawPcmSub = null;
+    _liveEventSub = null;
     _elapsedTimer = null;
   }
 
@@ -112,6 +121,7 @@ class LiveSessionNotifier extends Notifier<LiveSessionState> {
     _lastEmittedEn = '';
     _lastEmittedJp = '';
     _pendingQueue.clear();
+    _pendingLiveTexts.clear();
 
     final audio = ref.read(audioCaptureServiceProvider);
     final started = await audio.start(deviceId: state.selectedDeviceId);
@@ -125,35 +135,128 @@ class LiveSessionNotifier extends Notifier<LiveSessionState> {
         break;
     }
 
+    // Attempt real-time WebSocket `gemini-3.5-transcribe-live` for AI Studio keys;
+    // falls back automatically to Silero VAD + 2-Step REST for Vertex Express keys.
+    var liveStreaming = false;
+    final liveClient = ref.read(liveTranscribeClientProvider);
+    if (!settings.useVertexAi && settings.apiKey.trim().startsWith('AIza')) {
+      liveStreaming = await liveClient.connect(apiKey: settings.apiKey);
+      if (!ref.mounted) return;
+    }
+
     _cleanupStreams();
     _levelSub = audio.levels.listen((lvl) {
       if (!ref.mounted) return;
       state = state.copyWith(audioLevel: lvl);
     });
-    _chunkSub = audio.chunks.listen((chunk) {
-      _pendingQueue.add(chunk);
-      unawaited(_drainQueue());
-    });
+
+    if (liveStreaming) {
+      _rawPcmSub = audio.rawPcmStream.listen((pcm) {
+        if (!ref.mounted || state.isPaused) return;
+        liveClient.sendAudioChunk(pcm);
+      });
+      _liveEventSub = liveClient.events.listen((evt) {
+        if (!ref.mounted) return;
+        if (!evt.isFinal) {
+          state = state.copyWith(interimTranscript: evt.text);
+          return;
+        }
+        state = state.copyWith(interimTranscript: '');
+        _pendingLiveTexts.add(evt.text);
+        unawaited(_drainLiveTextQueue());
+      });
+    } else {
+      _chunkSub = audio.chunks.listen((chunk) {
+        _pendingQueue.add(chunk);
+        unawaited(_drainQueue());
+      });
+    }
 
     state = state.copyWith(
       isRecording: true,
       isPaused: false,
+      isLiveStreaming: liveStreaming,
       elapsedSeconds: 0,
+      interimTranscript: '',
       turns: const [],
       clearError: true,
-      statusMessage: 'Listening live...',
+      statusMessage: liveStreaming
+          ? 'Live Transcribe streaming (gemini-3.5-transcribe-live)...'
+          : 'Listening live...',
     );
     _startElapsedTicker();
+  }
+
+  Future<void> _drainLiveTextQueue() async {
+    if (_processingLiveTexts) return;
+    _processingLiveTexts = true;
+    try {
+      while (_pendingLiveTexts.isNotEmpty) {
+        final line = _pendingLiveTexts.removeAt(0);
+        if (!ref.mounted) return;
+        state = state.copyWith(isTranslating: true);
+        final nowSec = state.elapsedSeconds.toDouble();
+        final res = await ref
+            .read(translatorServiceProvider)
+            .translateTextLine(
+              verbatimText: line,
+              startSec: math.max(0, nowSec - 2),
+              endSec: nowSec,
+              settings: ref.read(settingsProvider).settings,
+              knownSpeakers: List<String>.unmodifiable(_knownSpeakers),
+              recentContext: List<String>.unmodifiable(_recentContext),
+            );
+        if (!ref.mounted) return;
+        switch (res) {
+          case Err(:final failure):
+            state = state.copyWith(
+              isTranslating: false,
+              errorMessage: failure.message,
+            );
+          case Ok(:final value):
+            if (value.isNotEmpty) {
+              for (final t in value) {
+                if (!_knownSpeakers.contains(t.speaker)) {
+                  _knownSpeakers.add(t.speaker);
+                }
+                _recentContext.add('[${t.speaker}] ${t.enText}');
+                if (_recentContext.length > 6) _recentContext.removeAt(0);
+              }
+              final merged = TranscriptFormatter.appendMergingSpeaker(
+                state.turns,
+                value,
+              );
+              state = state.copyWith(
+                turns: merged,
+                isTranslating: false,
+                clearError: true,
+              );
+            } else {
+              state = state.copyWith(isTranslating: false);
+            }
+        }
+      }
+    } finally {
+      _processingLiveTexts = false;
+    }
   }
 
   Future<void> togglePause() async {
     if (!state.isRecording) return;
     final nextPaused = !state.isPaused;
+    if (nextPaused && state.isLiveStreaming) {
+      ref.read(liveTranscribeClientProvider).sendAudioStreamEnd();
+    }
     await ref.read(audioCaptureServiceProvider).setPaused(paused: nextPaused);
     if (!ref.mounted) return;
     state = state.copyWith(
       isPaused: nextPaused,
-      statusMessage: nextPaused ? 'Paused.' : 'Listening live...',
+      interimTranscript: nextPaused ? '' : state.interimTranscript,
+      statusMessage: nextPaused
+          ? 'Paused.'
+          : (state.isLiveStreaming
+                ? 'Live Transcribe streaming (gemini-3.5-transcribe-live)...'
+                : 'Listening live...'),
     );
   }
 
@@ -161,17 +264,25 @@ class LiveSessionNotifier extends Notifier<LiveSessionState> {
     if (!state.isRecording) return;
     _elapsedTimer?.cancel();
     _elapsedTimer = null;
+    if (state.isLiveStreaming) {
+      final liveClient = ref.read(liveTranscribeClientProvider)
+        ..sendAudioStreamEnd();
+      await liveClient.disconnect();
+    }
     state = state.copyWith(
       isRecording: false,
       isPaused: false,
+      isLiveStreaming: false,
       isSaving: true,
       audioLevel: 0,
+      interimTranscript: '',
       statusMessage: 'Finishing translation and archiving session...',
     );
 
     await ref.read(audioCaptureServiceProvider).stop();
     final fullPcm = ref.read(audioCaptureServiceProvider).takeRecordedPcm();
     await _drainQueue();
+    await _drainLiveTextQueue();
     _cleanupStreams();
     if (!ref.mounted) return;
 
@@ -188,10 +299,7 @@ class LiveSessionNotifier extends Notifier<LiveSessionState> {
     if (state.turns.isNotEmpty) {
       final summaryRes = await ref
           .read(translatorServiceProvider)
-          .summarizeConversation(
-            turns: state.turns,
-            settings: settings,
-          );
+          .summarizeConversation(turns: state.turns, settings: settings);
       if (summaryRes case Ok(:final value)) {
         summary = value;
       }
