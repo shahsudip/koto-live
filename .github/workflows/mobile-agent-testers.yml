@@ -1,4 +1,4 @@
-name: Mobile Agent Testers (Android Emulator)
+name: All-Platform AI Agent Testers (Android, iOS, Tablet, Web, Windows)
 
 on:
   workflow_dispatch:
@@ -16,8 +16,8 @@ permissions:
   contents: read
 
 jobs:
-  build_emulator_apk:
-    name: Build x86_64 Emulator APK
+  build_android_emulator_apk:
+    name: Build Android x86_64 Emulator APK
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
@@ -38,14 +38,22 @@ jobs:
           name: emulator-apk
           path: build/app/outputs/flutter-apk/app-release.apk
 
-  ai_testers:
-    name: AI Tester (${{ matrix.persona }})
-    needs: build_emulator_apk
+  android_ai_testers:
+    name: Android AI Tester (${{ matrix.persona }})
+    needs: build_android_emulator_apk
     runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
       matrix:
-        persona: [compact_light, compact_dark, large_font_a11y]
+        include:
+          - persona: compact_light
+            profile: pixel_6
+          - persona: compact_dark
+            profile: pixel_6
+          - persona: large_font_a11y
+            profile: pixel_6
+          - persona: android_tablet
+            profile: pixel_tablet
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -66,19 +74,96 @@ jobs:
         with:
           api-level: 34
           arch: x86_64
-          profile: pixel_6
+          profile: ${{ matrix.profile }}
           emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
           script: |
             adb install -r build/apk/app-release.apk
-            python3 tool/ai_mobile_tester.py \
-              --persona "${{ matrix.persona }}" \
-              --steps "${{ inputs.steps || '6' }}" \
-              --model "${{ inputs.model || 'gemini-3.5-flash-lite' }}" \
-              --out-dir mobile_tester_output
+            python3 tool/ai_mobile_tester.py --persona "${{ matrix.persona }}" --steps "${{ inputs.steps || '6' }}" --model "${{ inputs.model || 'gemini-3.5-flash-lite' }}" --out-dir mobile_tester_output
 
-      - name: Upload Screenshots & AI Bug Report
+      - name: Upload Android Screenshots & AI Report
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: mobile-agent-report-${{ matrix.persona }}
+          name: android-agent-report-${{ matrix.persona }}
           path: mobile_tester_output/${{ matrix.persona }}/
+
+  ios_ai_testers:
+    name: iOS & iPad Simulator AI Testers
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.44.5'
+          channel: stable
+          cache: true
+      - run: flutter pub get
+      - name: Build iOS Simulator App
+        run: flutter build ios --simulator --debug
+      - name: Run Gemini Vision AI Tester on iPhone (Light & Dark) + iPad
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: |
+          python3 tool/ai_ios_tester.py --device "iPhone" --appearance light --model "${{ inputs.model || 'gemini-3.5-flash-lite' }}" --out-dir ios_tester_output
+          python3 tool/ai_ios_tester.py --device "iPhone" --appearance dark --model "${{ inputs.model || 'gemini-3.5-flash-lite' }}" --out-dir ios_tester_output
+          python3 tool/ai_ios_tester.py --device "iPad" --appearance light --model "${{ inputs.model || 'gemini-3.5-flash-lite' }}" --out-dir ios_tester_output
+      - name: Upload iOS & iPad Screenshots & AI Report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ios-ipad-agent-reports
+          path: ios_tester_output/
+
+  web_ai_testers:
+    name: Web / Website AI Testers (Phone, Tablet, Desktop)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.44.5'
+          channel: stable
+          cache: true
+      - run: flutter pub get
+      - name: Build Flutter Web Release
+        run: flutter build web --release
+      - name: Install Playwright & Chromium
+        run: |
+          python3 -m pip install --quiet playwright
+          python3 -m playwright install chromium
+      - name: Run Gemini Vision AI Tester on iPhone Web, iPad Web & Desktop Web
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: |
+          python3 tool/ai_web_tester.py --web-dir build/web --steps "${{ inputs.steps || '4' }}" --model "${{ inputs.model || 'gemini-3.5-flash-lite' }}" --out-dir web_tester_output
+      - name: Upload Web Screenshots & AI Report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: web-agent-reports
+          path: web_tester_output/
+
+  windows_desktop_check:
+    name: Windows Desktop Build & Smoke Verification
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.44.5'
+          channel: stable
+          cache: true
+      - run: flutter pub get
+      - name: Build Windows Release
+        run: flutter build windows --release
+      - name: Smoke Launch Windows App (5s)
+        shell: pwsh
+        run: |
+          $proc = Start-Process -FilePath "build\windows\x64\runner\Release\koto_live.exe" -PassThru
+          Start-Sleep -Seconds 5
+          if ($proc.HasExited) {
+            Write-Error "koto_live.exe crashed immediately with exit code $($proc.ExitCode)"
+            exit 1
+          }
+          Stop-Process -Id $proc.Id -Force
+          Write-Output "Windows Desktop launch smoke check PASSED"

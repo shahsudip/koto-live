@@ -42,6 +42,12 @@ PERSONAS: dict[str, dict[str, str]] = {
         "night_mode": "no",
         "font_scale": "1.4",
     },
+    "android_tablet": {
+        "name": "Android Tablet User (Expanded Layout)",
+        "goal": "Verify tablet studio toolbar, slide-over Saved Sessions drawer, Settings dialog, and bottom transport bar.",
+        "night_mode": "no",
+        "font_scale": "1.0",
+    },
 }
 
 

@@ -77,19 +77,27 @@ void main() {
   });
 
   group('NLP Discourse Line-Break Segmentation', () {
-    test('separates JLPT/tutorial question headers and numbered options onto new lines', () {
-      final en = TranscriptFormatter.formatStructuredEn(
-        'Question 1. What will the man do first? 1. Call the office. 2. Send the email. 3. Check the schedule.',
-      );
-      expect(en, contains('Question 1. What will the man do first?\n1. Call the office.\n2. Send the email.\n3. Check the schedule.'));
+    test(
+      'separates JLPT/tutorial question headers and numbered options onto new lines',
+      () {
+        final en = TranscriptFormatter.formatStructuredEn(
+          'Question 1. What will the man do first? 1. Call the office. 2. Send the email. 3. Check the schedule.',
+        );
+        expect(
+          en,
+          contains(
+            'Question 1. What will the man do first?\n1. Call the office.\n2. Send the email.\n3. Check the schedule.',
+          ),
+        );
 
-      final jp = TranscriptFormatter.formatStructuredJp(
-        '\u554f\u984c1\u3002\u7537\u306e\u4eba\u306f\u307e\u305a\u4f55\u3092\u3057\u307e\u3059\u304b\u30021\u756a\u3001\u96fb\u8a71\u3059\u308b\u30022\u756a\u3001\u30e1\u30fc\u30eb\u3092\u9001\u308b\u3002',
-      );
-      expect(jp.split('\n').length, 3);
-      expect(jp, contains('\n1\u756a'));
-      expect(jp, contains('\n2\u756a'));
-    });
+        final jp = TranscriptFormatter.formatStructuredJp(
+          '\u554f\u984c1\u3002\u7537\u306e\u4eba\u306f\u307e\u305a\u4f55\u3092\u3057\u307e\u3059\u304b\u30021\u756a\u3001\u96fb\u8a71\u3059\u308b\u30022\u756a\u3001\u30e1\u30fc\u30eb\u3092\u9001\u308b\u3002',
+        );
+        expect(jp.split('\n').length, 3);
+        expect(jp, contains('\n1\u756a'));
+        expect(jp, contains('\n2\u756a'));
+      },
+    );
 
     test('inserts newline across long speaker pauses (>= 2.2s)', () {
       final merged = TranscriptFormatter.appendMergingSpeaker(
@@ -113,7 +121,10 @@ void main() {
         ],
       );
       expect(merged.length, 1);
-      expect(merged.first.enText, 'This is an example.\nNow moving to the next point.');
+      expect(
+        merged.first.enText,
+        'This is an example.\nNow moving to the next point.',
+      );
     });
   });
 }
