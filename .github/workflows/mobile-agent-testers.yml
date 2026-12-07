@@ -1,0 +1,84 @@
+name: Mobile Agent Testers (Android Emulator)
+
+on:
+  workflow_dispatch:
+    inputs:
+      steps:
+        description: 'Number of interactive screens/steps per persona'
+        required: false
+        default: '6'
+      model:
+        description: 'Gemini Vision model for AI QA inspection'
+        required: false
+        default: 'gemini-3.5-flash-lite'
+
+permissions:
+  contents: read
+
+jobs:
+  build_emulator_apk:
+    name: Build x86_64 Emulator APK
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.44.5'
+          channel: stable
+          cache: true
+      - run: flutter pub get
+      - name: Build x86_64 Release APK for Android Emulator
+        run: flutter build apk --release --target-platform android-x64
+      - uses: actions/upload-artifact@v4
+        with:
+          name: emulator-apk
+          path: build/app/outputs/flutter-apk/app-release.apk
+
+  ai_testers:
+    name: AI Tester (${{ matrix.persona }})
+    needs: build_emulator_apk
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        persona: [compact_light, compact_dark, large_font_a11y]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: emulator-apk
+          path: build/apk
+
+      - name: Enable KVM for hardware-accelerated Android Emulator
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Boot Android Emulator & Run Gemini Vision AI Tester
+        uses: reactivecircus/android-emulator-runner@v2
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        with:
+          api-level: 34
+          arch: x86_64
+          profile: pixel_6
+          emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
+          script: |
+            adb install -r build/apk/app-release.apk
+            python3 tool/ai_mobile_tester.py \
+              --persona "${{ matrix.persona }}" \
+              --steps "${{ inputs.steps || '6' }}" \
+              --model "${{ inputs.model || 'gemini-3.5-flash-lite' }}" \
+              --out-dir mobile_tester_output
+
+      - name: Upload Screenshots & AI Bug Report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: mobile-agent-report-${{ matrix.persona }}
+          path: mobile_tester_output/${{ matrix.persona }}/
