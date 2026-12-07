@@ -6,4 +6,8 @@ import 'package:koto_live/features/sessions/domain/meeting_session.dart';
 Future<String?> saveSessionFilesToDisk({
   required MeetingSession session,
   Uint8List? originalWavBytes,
+  Uint8List? enhancedWavBytes,
 }) async => null;
+
+/// Web stub: browser sessions do not store local WAV files on disk.
+Future<Uint8List?> loadOriginalPcmFromDisk(String? folderPath) async => null;

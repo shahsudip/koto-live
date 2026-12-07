@@ -351,7 +351,10 @@ class GeminiTranslatorService implements TranslatorService {
         '2. Translate into natural, idiomatic $dstLang in "en", preserving regional dialect tone (e.g. Kansai-ben) and nuance.',
       )
       ..writeln(
-        '3. Return ONLY valid JSON: {"has_speech": true, "turns": [{"speaker": "Speaker N", "jp": "...", "en": "..."}]}.',
+        r'3. Preserve structure with \n line breaks before question headers (e.g. "問題1", "Question 1") and numbered options/steps ("1.", "2.", "3.", "4.", "1番", "2番").',
+      )
+      ..writeln(
+        '4. Return ONLY valid JSON: {"has_speech": true, "turns": [{"speaker": "Speaker N", "jp": "...", "en": "..."}]}.',
       );
     if (glossary.isNotEmpty) {
       sysPrompt

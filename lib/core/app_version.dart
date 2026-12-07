@@ -1,6 +1,6 @@
 /// Single source of truth for Koto Live version metadata and release repo coordinates.
 abstract final class AppVersion {
-  static const String current = '1.8.0';
+  static const String current = '1.8.1';
   static const String releasesRepo = 'shahsudip/koto-live-releases';
   static const String latestReleaseApi =
       'https://api.github.com/repos/$releasesRepo/releases/latest';
@@ -8,10 +8,9 @@ abstract final class AppVersion {
       'https://github.com/$releasesRepo/releases/latest';
 
   static const String whatsNewCurrent = '''
-- Gemini Live Transcribe (`gemini-3.5-transcribe-live`): real-time word-by-word WebSocket streaming captions + fast ~300ms text translation for AI Studio (`AIza...`) keys, with automatic REST 2-Step fallback for Vertex AI Express (`AQ...`) keys
-- Live Italic Interim Caption Strip: shows mid-sentence speech live above the controls without rebuilding the transcript list
-- Hybrid VAD (`audioStreamEnd`): cleanly finalizes sentences on pause and stop
-- Includes all v1.7.1 multi-speaker diarization, non-blocking WeSpeaker load, WASAPI auto-reconnect, and compact native Settings improvements''';
+- Broadcast Studio Audio Enhancer (HPF + 200ms RMS Auto-Leveler + Soft Limiter): automatically levels loud close speakers and soft distant voices to the same clear volume and saves enhanced_audio.wav alongside original_audio.wav
+- On-Demand "Enhance Audio" in Recordings: re-enhance any saved meeting with Balanced Studio, Max Quiet-Voice Boost (+27.6 dB), or Noisy Room Clarity to regenerate a cleaner multi-speaker script anytime
+- Includes v1.8.0 Gemini Live Transcribe WebSocket streaming + live interim captions''';
 
   /// Returns true when [remoteTag] (e.g. `v1.7.0`) is strictly newer than [localVersion].
   static bool isNewer(String remoteTag, {String localVersion = current}) {

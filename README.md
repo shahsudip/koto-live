@@ -1,6 +1,6 @@
 ![Koto Live — Live AI Translator](docs/images/koto_live_promo_banner.jpg)
 
-# Koto Live — Native Multi-Language Live Studio (`v1.8.0`)
+# Koto Live — Native Multi-Language Live Studio (`v1.8.1`)
 
 A compact, native **Windows Desktop**, **Android**, and **Web / iPhone (PWA)** live conversation studio powered by **Vertex AI / Gemini** (`gemini-3.5-transcribe` + `gemini-3.5-flash-lite`) + local **Silero VAD (ONNX)** + local **WeSpeaker Voiceprints**.
 
@@ -8,7 +8,7 @@ Captures live audio directly from **Zoom, Microsoft Teams, Google Meet, YouTube,
 
 ---
 
-## Direct Downloads — Always Latest (`v1.8.0`)
+## Direct Downloads — Always Latest (`v1.8.1`)
 
 No Git clone or GitHub login needed — links always point to the newest release ([All Releases](https://github.com/shahsudip/koto-live-releases/releases/latest)):
 

@@ -5,6 +5,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:koto_live/core/layout/window_size_class.dart';
 import 'package:koto_live/core/services/text_export_service.dart';
 import 'package:koto_live/core/theme/washi_tokens.dart';
+import 'package:koto_live/features/live_session/data/studio_audio_enhancer.dart';
+import 'package:koto_live/features/live_session/presentation/live_session_notifier.dart';
 import 'package:koto_live/features/live_session/presentation/widgets/speaker_turn_row.dart';
 import 'package:koto_live/features/sessions/domain/conversation_turn.dart';
 import 'package:koto_live/features/sessions/domain/meeting_session.dart';
@@ -572,7 +574,7 @@ class _EnhancedBadge extends StatelessWidget {
   }
 }
 
-class _SessionDetail extends StatefulWidget {
+class _SessionDetail extends ConsumerStatefulWidget {
   const _SessionDetail({
     required this.session,
     required this.hapticsEnabled,
@@ -586,11 +588,73 @@ class _SessionDetail extends StatefulWidget {
   final VoidCallback onRename;
 
   @override
-  State<_SessionDetail> createState() => _SessionDetailState();
+  ConsumerState<_SessionDetail> createState() => _SessionDetailState();
 }
 
-class _SessionDetailState extends State<_SessionDetail> {
+class _SessionDetailState extends ConsumerState<_SessionDetail> {
   bool _showOriginal = true;
+  bool _enhancing = false;
+
+  Future<void> _showEnhanceSheet() async {
+    final selected = await showModalBottomSheet<AudioEnhanceProfile>(
+      context: context,
+      useSafeArea: true,
+      backgroundColor: context.washi.paper,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (ctx) => Padding(
+        padding: const EdgeInsetsDirectional.fromSTEB(20, 16, 20, 20),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'Enhance Audio & Regenerate Script',
+              style: Theme.of(ctx).textTheme.titleMedium?.copyWith(
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              'Levels quiet and loud speakers into enhanced_audio.wav and re-transcribes cleanly.',
+              style: Theme.of(ctx).textTheme.bodySmall?.copyWith(
+                color: ctx.washi.inkSecondary,
+              ),
+            ),
+            const SizedBox(height: 12),
+            for (final profile in AudioEnhanceProfile.values)
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: Icon(
+                  profile == AudioEnhanceProfile.maxQuietVoice
+                      ? Icons.hearing_rounded
+                      : (profile == AudioEnhanceProfile.noisyRoom
+                            ? Icons.noise_aware_rounded
+                            : Icons.graphic_eq_rounded),
+                  color: ctx.washi.vermilion,
+                ),
+                title: Text(profile.label),
+                subtitle: Text(profile.description),
+                onTap: () => Navigator.of(ctx).pop(profile),
+              ),
+          ],
+        ),
+      ),
+    );
+    if (!mounted || selected == null) return;
+
+    final messenger = ScaffoldMessenger.of(context);
+    setState(() => _enhancing = true);
+    final msg = await ref
+        .read(liveSessionProvider.notifier)
+        .reEnhanceSavedSession(widget.session, profile: selected);
+    if (!mounted) return;
+    setState(() => _enhancing = false);
+    messenger
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(msg)));
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -643,6 +707,25 @@ class _SessionDetailState extends State<_SessionDetail> {
               runSpacing: 8,
               crossAxisAlignment: WrapCrossAlignment.center,
               children: [
+                if (session.savedFolderPath != null)
+                  FilledButton.icon(
+                    onPressed: _enhancing
+                        ? null
+                        : () => unawaited(_showEnhanceSheet()),
+                    style: FilledButton.styleFrom(
+                      backgroundColor: washi.vermilion,
+                      foregroundColor: Colors.white,
+                    ),
+                    icon: Icon(
+                      _enhancing
+                          ? Icons.hourglass_top_rounded
+                          : Icons.auto_fix_high_rounded,
+                      size: 16,
+                    ),
+                    label: Text(
+                      _enhancing ? 'Enhancing...' : 'Enhance Audio',
+                    ),
+                  ),
                 FilledButton.tonalIcon(
                   onPressed: () {
                     unawaited(

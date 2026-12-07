@@ -65,29 +65,81 @@ class ConversationTurn {
   int get hashCode => Object.hash(speaker, startSec, endSec, jpText, enText);
 }
 
-/// Pure helpers for merging consecutive same-speaker turns and formatting exports.
+/// Pure helpers for merging consecutive same-speaker turns, NLP discourse line-breaking,
+/// and formatting exports.
 abstract final class TranscriptFormatter {
-  /// Joins English fragments cleanly with a single space.
-  static String joinEn(String existing, String addition) {
-    final left = existing.trim();
-    final right = addition.trim();
+  static final RegExp _enSectionStart = RegExp(
+    r'^(?:Question|Problem|Part|Section|Step|Option|Choice|Example)\s+[0-9A-Za-z]+|^[1-9][\.\)]\s|^[A-D]\)\s',
+    caseSensitive: false,
+  );
+
+  static final RegExp _jpSectionStart = RegExp(
+    r'^(?:\u554f\u984c|\u7b2c[0-9\uff10-\uff19]+\u554f|\u30dd\u30a4\u30f3\u30c8|\u30b9\u30c6\u30c3\u30d7|\u4f8b\u984c|[1-9\uff11-\uff19]\u756a|[\u2460-\u2468]|\uff08[1-9\uff11-\uff19]\uff09|\([1-9]\))',
+  );
+
+  static final RegExp _enInlineBreak = RegExp(
+    r'(?<=\S)\s+(?=(?:Question|Problem|Part|Section|Step|Option|Choice)\s+[0-9]+)|(?<=[.?!:;])\s+(?=[1-9][\.\)]\s|[A-D]\)\s)',
+    caseSensitive: false,
+  );
+
+  static final RegExp _jpInlineBreak = RegExp(
+    r'(?<=[^\s\n])\s*(?=(?:\u554f\u984c\s*[0-9\uff10-\uff19]+|\u7b2c[0-9\uff10-\uff19]+\u554f|[1-9\uff11-\uff19]\u756a|[\u2460-\u2468]|\uff08[1-9\uff11-\uff19]\uff09))',
+  );
+
+  /// Inserts clean line breaks before mid-passage question headers and numbered options.
+  static String formatStructuredEn(String text) {
+    final trimmed = text.trim();
+    if (trimmed.isEmpty) return '';
+    return trimmed
+        .replaceAll(_enInlineBreak, '\n')
+        .replaceAll(RegExp(r'\n{3,}'), '\n\n');
+  }
+
+  /// Inserts clean line breaks before mid-passage Japanese headers (`問題1`, `1番`, `①`, etc.).
+  static String formatStructuredJp(String text) {
+    final trimmed = text.trim();
+    if (trimmed.isEmpty) return '';
+    return trimmed
+        .replaceAll(_jpInlineBreak, '\n')
+        .replaceAll(RegExp(r'\n{3,}'), '\n\n');
+  }
+
+  /// Joins English fragments cleanly, breaking to a new line on structural markers or pauses.
+  static String joinEn(
+    String existing,
+    String addition, {
+    bool forceNewLine = false,
+  }) {
+    final left = formatStructuredEn(existing);
+    final right = formatStructuredEn(addition);
     if (left.isEmpty) return right;
     if (right.isEmpty) return left;
+    if (forceNewLine || _enSectionStart.hasMatch(right)) {
+      return '$left\n$right';
+    }
     return '$left $right';
   }
 
-  /// Joins Japanese fragments without awkward spaces unless both ends are ASCII alphanumerics.
-  static String joinJp(String existing, String addition) {
-    final left = existing.trim();
-    final right = addition.trim();
+  /// Joins Japanese fragments without awkward spaces, breaking to a new line on headers/options or pauses.
+  static String joinJp(
+    String existing,
+    String addition, {
+    bool forceNewLine = false,
+  }) {
+    final left = formatStructuredJp(existing);
+    final right = formatStructuredJp(addition);
     if (left.isEmpty) return right;
     if (right.isEmpty) return left;
+    if (forceNewLine || _jpSectionStart.hasMatch(right)) {
+      return '$left\n$right';
+    }
     final asciiEnd = RegExp(r'[A-Za-z0-9]$').hasMatch(left);
     final asciiStart = RegExp('^[A-Za-z0-9]').hasMatch(right);
     return (asciiEnd && asciiStart) ? '$left $right' : '$left$right';
   }
 
-  /// Appends [incoming] turns to [current], merging consecutive turns from the same speaker.
+  /// Appends [incoming] turns to [current], merging consecutive turns from the same speaker
+  /// while preserving line breaks across long pauses (>= 2.2s) and numbered tutorial/JLPT options.
   static List<ConversationTurn> appendMergingSpeaker(
     List<ConversationTurn> current,
     List<ConversationTurn> incoming,
@@ -96,16 +148,18 @@ abstract final class TranscriptFormatter {
     for (final turn in incoming) {
       if (out.isNotEmpty && out.last.speaker == turn.speaker) {
         final prev = out.last;
+        final pauseGapSec = turn.startSec - prev.endSec;
+        final pauseBreak = pauseGapSec >= 2.2;
         out[out.length - 1] = prev.copyWith(
           endSec: turn.endSec > prev.endSec ? turn.endSec : prev.endSec,
-          enText: joinEn(prev.enText, turn.enText),
-          jpText: joinJp(prev.jpText, turn.jpText),
+          enText: joinEn(prev.enText, turn.enText, forceNewLine: pauseBreak),
+          jpText: joinJp(prev.jpText, turn.jpText, forceNewLine: pauseBreak),
         );
       } else {
         out.add(
           turn.copyWith(
-            jpText: turn.jpText.trim(),
-            enText: turn.enText.trim(),
+            enText: formatStructuredEn(turn.enText),
+            jpText: formatStructuredJp(turn.jpText),
           ),
         );
       }

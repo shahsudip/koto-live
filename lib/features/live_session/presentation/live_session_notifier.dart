@@ -10,6 +10,7 @@ import 'package:koto_live/core/services/session_file_store_web.dart'
 import 'package:koto_live/features/live_session/data/audio_recorder_service.dart';
 import 'package:koto_live/features/live_session/data/gemini_translator_service.dart';
 import 'package:koto_live/features/live_session/data/live_transcribe_service.dart';
+import 'package:koto_live/features/live_session/data/studio_audio_enhancer.dart';
 import 'package:koto_live/features/live_session/presentation/live_session_state.dart';
 import 'package:koto_live/features/sessions/domain/conversation_turn.dart';
 import 'package:koto_live/features/sessions/domain/meeting_session.dart';
@@ -354,27 +355,61 @@ class LiveSessionNotifier extends Notifier<LiveSessionState> {
     );
   }
 
-  /// Processes the complete uncut original PCM audio in 25-second overlapping windows
-  /// (zero VAD dropping) and upgrades the saved session in Archive automatically.
+  /// Re-enhances a previously saved session from its `original_audio.wav` using
+  /// the selected acoustic profile (`Balanced`, `Max Quiet-Voice Boost`, or `Noisy Room`),
+  /// saves `enhanced_audio.wav`, and regenerates the full multi-speaker script.
+  Future<String> reEnhanceSavedSession(
+    MeetingSession session, {
+    AudioEnhanceProfile profile = AudioEnhanceProfile.maxQuietVoice,
+  }) async {
+    final settings = ref.read(settingsProvider).settings;
+    if (!settings.hasApiKey) {
+      return 'Add your Vertex AI or Gemini API key in Settings first.';
+    }
+    final rawPcm = await loadOriginalPcmFromDisk(session.savedFolderPath);
+    if (rawPcm == null || rawPcm.length < 16000) {
+      return 'Original audio file was not found on this device for "${session.title}".';
+    }
+    state = state.copyWith(
+      statusMessage: 'Enhancing "${session.title}" with ${profile.label}...',
+    );
+    await _enhanceInBackground(
+      session: session,
+      fullPcm: rawPcm,
+      profile: profile,
+    );
+    return 'Enhanced "${session.title}" (${profile.label}) and updated script.';
+  }
+
+  /// Processes the complete uncut original PCM audio through [StudioAudioEnhancer]
+  /// (HPF + broadcast AGC + soft limiter so quiet & loud speakers are equally audible),
+  /// saves `enhanced_audio.wav`, and upgrades the saved session in Archive automatically.
   Future<void> _enhanceInBackground({
     required MeetingSession session,
     required Uint8List fullPcm,
+    AudioEnhanceProfile profile = AudioEnhanceProfile.balanced,
   }) async {
     try {
       const bytesPerSec = 16000 * 2;
       const windowBytes = bytesPerSec * 25;
       const stepBytes = bytesPerSec * 23; // 2s overlap for unbroken sentences
 
+      final leveledPcm = StudioAudioEnhancer.enhancePcm16(
+        fullPcm,
+        profile: profile,
+      );
+      final enhancedWav = PcmVadChunker.encodeWav(leveledPcm);
+
       final enhancedTurns = <ConversationTurn>[];
       final speakers = <String>[];
       final contextLines = <String>[];
 
-      for (var offset = 0; offset < fullPcm.length; offset += stepBytes) {
+      for (var offset = 0; offset < leveledPcm.length; offset += stepBytes) {
         if (!ref.mounted) return;
-        final end = math.min(offset + windowBytes, fullPcm.length);
+        final end = math.min(offset + windowBytes, leveledPcm.length);
         if (end - offset < bytesPerSec) break;
 
-        final slice = Uint8List.sublistView(fullPcm, offset, end);
+        final slice = Uint8List.sublistView(leveledPcm, offset, end);
         var peakAbs = 0.0;
         final bd = ByteData.sublistView(slice);
         final count = slice.length ~/ 2;
@@ -382,13 +417,9 @@ class LiveSessionNotifier extends Notifier<LiveSessionState> {
           final a = (bd.getInt16(i * 2, Endian.little) / 32768.0).abs();
           if (a > peakAbs) peakAbs = a;
         }
-        if (peakAbs < 0.006) continue;
+        if (peakAbs < 0.015) continue;
 
-        final boosted = PcmVadChunker.normalizeSoftSpeech(
-          slice,
-          peakAbs: peakAbs,
-        );
-        final wav = PcmVadChunker.encodeWav(boosted);
+        final wav = PcmVadChunker.encodeWav(slice);
         final res = await ref
             .read(translatorServiceProvider)
             .translateAudioChunk(
@@ -435,7 +466,10 @@ class LiveSessionNotifier extends Notifier<LiveSessionState> {
         summary: enhancedSummary,
         isEnhanced: true,
       );
-      await saveSessionFilesToDisk(session: upgraded);
+      await saveSessionFilesToDisk(
+        session: upgraded,
+        enhancedWavBytes: enhancedWav,
+      );
       await ref.read(sessionsProvider.notifier).saveSession(upgraded);
       if (!ref.mounted) return;
 
