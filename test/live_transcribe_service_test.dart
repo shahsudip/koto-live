@@ -17,7 +17,7 @@ void main() {
 
       final setup = GeminiLiveTranscribeClient.buildSetupPayload();
       final inner = setup['setup']! as Map<String, Object?>;
-      expect(inner['model'], 'models/gemini-3.5-transcribe-live');
+      expect(inner['model'], 'models/gemini-transcribe-live-1');
       expect(
         (inner['inputAudioTranscription']! as Map<String, Object?>)['mode'],
         'smart',

@@ -216,7 +216,7 @@ class GeminiTranslatorService implements TranslatorService {
     String? detectedSpeaker,
   }) async {
     // High-Accuracy 2-Step Pipeline (Whisper-inspired + WeSpeaker Voiceprints):
-    // Step 1: Dedicated speech-to-text (`gemini-3.5-transcribe`) captures verbatim speech
+    // Step 1: Dedicated speech-to-text (`gemini-transcribe-1`) captures verbatim speech
     //         (including regional dialects like Kansai-ben over drama BGM).
     // Step 2: Audio-grounded contextual LLM translates verified transcript to natural target
     //         language while honoring the local WeSpeaker voiceprint (`Speaker 1..10+`).
@@ -258,12 +258,16 @@ class GeminiTranslatorService implements TranslatorService {
         ? 'the spoken language'
         : '$srcLang (including regional dialects, slang, or casual speech)';
 
-    // Step 1: Dedicated verbatim ASR with Whisper-style temperature fallback on repetition
+    final glossaryHint = settings.glossary.trim().isEmpty
+        ? ''
+        : ' Bias spelling toward these custom terms: ${settings.glossary.trim()}.';
+
+    // Step 1: Dedicated verbatim ASR (`gemini-transcribe-1`) with temperature fallback on repetition
     String? verbatim;
     for (final temp in const [0.0, 0.25]) {
       final asrRes = await _postGenerateContent(
         settings: settings,
-        modelOverride: 'gemini-3.5-transcribe',
+        modelOverride: 'gemini-transcribe-1',
         body: {
           'contents': [
             {
@@ -271,7 +275,7 @@ class GeminiTranslatorService implements TranslatorService {
               'parts': [
                 {
                   'text':
-                      'Transcribe ONLY the spoken human words in $langHint verbatim. '
+                      'Transcribe ONLY the spoken human words in $langHint verbatim.$glossaryHint '
                       'Include speech even over background music. If there is no speech, output empty text.',
                 },
                 {
@@ -289,8 +293,10 @@ class GeminiTranslatorService implements TranslatorService {
 
       switch (asrRes) {
         case Err(:final failure):
-          // Fall back to single-step if transcribe model isn't enabled on this project
-          if (failure.code == 'http_404' || failure.code == 'auth_denied') {
+          // Fall back to single-step if transcribe model isn't enabled on this key
+          if (failure.code == 'model_not_found' ||
+              failure.code == 'http_404' ||
+              failure.code == 'auth_denied') {
             return null;
           }
           return Err(failure);

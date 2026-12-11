@@ -37,13 +37,13 @@ abstract interface class LiveTranscribeClient {
   Future<void> dispose();
 }
 
-/// Official Gemini Live API (`v1beta`) raw WebSocket client for `gemini-3.5-transcribe-live`.
+/// Official Gemini Live API (`v1beta`) raw WebSocket client for `gemini-transcribe-live-1`.
 class GeminiLiveTranscribeClient implements LiveTranscribeClient {
   GeminiLiveTranscribeClient({
     WebSocketChannel Function(Uri uri)? channelFactory,
   }) : _channelFactory = channelFactory ?? WebSocketChannel.connect;
 
-  static const String modelName = 'models/gemini-3.5-transcribe-live';
+  static const String modelName = 'models/gemini-transcribe-live-1';
 
   final WebSocketChannel Function(Uri uri) _channelFactory;
   final StreamController<LiveTranscriptEvent> _eventCtrl =
@@ -69,7 +69,7 @@ class GeminiLiveTranscribeClient implements LiveTranscribeClient {
     );
   }
 
-  /// Builds the official `setup` JSON payload for `gemini-3.5-transcribe-live`.
+  /// Builds the official `setup` JSON payload for `gemini-transcribe-live-1`.
   static Map<String, Object?> buildSetupPayload({String mode = 'smart'}) {
     return {
       'setup': {
