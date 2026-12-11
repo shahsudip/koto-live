@@ -3,24 +3,13 @@ import 'package:koto_live/features/settings/domain/api_key_inspector.dart';
 
 void main() {
   group('ApiKeyInspector', () {
-    test('detects Google AI Studio key and disables Vertex AI mode', () {
+    test('detects Google AI Studio key as ready', () {
       final res = ApiKeyInspector.inspect(
         'AIzaSyD1234567890abcdefghijklmnopqrstuv',
       );
       expect(res.providerLabel, 'Google AI Studio');
-      expect(res.suggestedUseVertexAi, isFalse);
       expect(res.canAttemptCall, isTrue);
       expect(res.severity, ApiKeySeverity.ready);
-    });
-
-    test('detects Vertex AI key and enables Vertex AI mode with IAM steps', () {
-      final res = ApiKeyInspector.inspect(
-        'AQ.Ab8TEST_FAKE_KEY_000000000000000000000000000000000',
-      );
-      expect(res.providerLabel, 'Google Vertex AI (Cloud Credits)');
-      expect(res.suggestedUseVertexAi, isTrue);
-      expect(res.canAttemptCall, isTrue);
-      expect(res.steps.length, 2);
     });
 
     test('blocks Anthropic Claude key with clear human guidance', () {

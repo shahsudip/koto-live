@@ -5,7 +5,6 @@ import 'package:flutter/material.dart';
 class AppSettings {
   const AppSettings({
     required this.apiKey,
-    required this.useVertexAi,
     required this.model,
     required this.sourceLanguage,
     required this.targetLanguage,
@@ -18,7 +17,6 @@ class AppSettings {
 
   factory AppSettings.defaults() => const AppSettings(
     apiKey: '',
-    useVertexAi: true,
     model: 'gemini-3.5-flash-lite',
     sourceLanguage: 'Japanese',
     targetLanguage: 'English',
@@ -38,7 +36,6 @@ class AppSettings {
     final dst = (json['targetLanguage'] as String? ?? 'English').trim();
     return AppSettings(
       apiKey: (json['apiKey'] as String? ?? '').trim(),
-      useVertexAi: json['useVertexAi'] as bool? ?? true,
       model: (json['model'] as String? ?? 'gemini-3.5-flash-lite').trim(),
       sourceLanguage: sourceLanguages.contains(src) ? src : 'Japanese',
       targetLanguage: targetLanguages.contains(dst) ? dst : 'English',
@@ -95,7 +92,6 @@ class AppSettings {
   ];
 
   final String apiKey;
-  final bool useVertexAi;
   final String model;
   final String sourceLanguage;
   final String targetLanguage;
@@ -147,7 +143,6 @@ class AppSettings {
 
   Map<String, dynamic> toJson() => {
     'apiKey': apiKey,
-    'useVertexAi': useVertexAi,
     'model': model,
     'sourceLanguage': sourceLanguage,
     'targetLanguage': targetLanguage,
@@ -160,7 +155,6 @@ class AppSettings {
 
   AppSettings copyWith({
     String? apiKey,
-    bool? useVertexAi,
     String? model,
     String? sourceLanguage,
     String? targetLanguage,
@@ -172,7 +166,6 @@ class AppSettings {
   }) {
     return AppSettings(
       apiKey: apiKey ?? this.apiKey,
-      useVertexAi: useVertexAi ?? this.useVertexAi,
       model: model ?? this.model,
       sourceLanguage: sourceLanguage ?? this.sourceLanguage,
       targetLanguage: targetLanguage ?? this.targetLanguage,
@@ -189,7 +182,6 @@ class AppSettings {
       identical(this, other) ||
       other is AppSettings &&
           apiKey == other.apiKey &&
-          useVertexAi == other.useVertexAi &&
           model == other.model &&
           sourceLanguage == other.sourceLanguage &&
           targetLanguage == other.targetLanguage &&
@@ -202,7 +194,6 @@ class AppSettings {
   @override
   int get hashCode => Object.hash(
     apiKey,
-    useVertexAi,
     model,
     sourceLanguage,
     targetLanguage,

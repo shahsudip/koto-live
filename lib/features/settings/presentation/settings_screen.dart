@@ -48,7 +48,7 @@ class SettingsScreen extends ConsumerWidget {
                     icon: Icons.key_rounded,
                     title: 'API Key',
                     subtitle: settings.hasApiKey
-                        ? '${settings.maskedApiKey} (${settings.useVertexAi ? "Vertex AI" : "AI Studio"})'
+                        ? '${settings.maskedApiKey} (Google AI Studio)'
                         : 'Not configured',
                     trailingBadge: settings.hasApiKey ? 'Ready' : 'Required',
                     badgePositive: settings.hasApiKey,
@@ -242,7 +242,6 @@ class SettingsScreen extends ConsumerWidget {
     final current = ref.read(settingsProvider).settings;
     final ctrl = TextEditingController(text: current.apiKey);
     var obscure = true;
-    var useVertex = current.useVertexAi;
     var inspection = ApiKeyInspector.inspect(current.apiKey);
     String? testMsg;
     var testing = false;
@@ -264,9 +263,6 @@ class SettingsScreen extends ConsumerWidget {
             final next = ApiKeyInspector.inspect(raw);
             setModalState(() {
               inspection = next;
-              if (next.suggestedUseVertexAi != null) {
-                useVertex = next.suggestedUseVertexAi!;
-              }
             });
           }
 
@@ -293,7 +289,7 @@ class SettingsScreen extends ConsumerWidget {
                   obscureText: obscure,
                   onChanged: onChanged,
                   decoration: InputDecoration(
-                    labelText: 'Vertex AI (AQ...) or Gemini (AIza...) Key',
+                    labelText: 'Google AI Studio Key (AIza...)',
                     suffixIcon: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
@@ -356,9 +352,6 @@ class SettingsScreen extends ConsumerWidget {
                               });
                               final candidate = current.copyWith(
                                 apiKey: inspection.cleanedKey,
-                                useVertexAi:
-                                    inspection.suggestedUseVertexAi ??
-                                    useVertex,
                               );
                               await ref
                                   .read(settingsProvider.notifier)
@@ -381,8 +374,6 @@ class SettingsScreen extends ConsumerWidget {
                       onPressed: () async {
                         final updated = current.copyWith(
                           apiKey: inspection.cleanedKey,
-                          useVertexAi:
-                              inspection.suggestedUseVertexAi ?? useVertex,
                         );
                         await ref
                             .read(settingsProvider.notifier)

@@ -735,7 +735,7 @@ class _MissingKeyBanner extends StatelessWidget {
           const SizedBox(width: 8),
           Expanded(
             child: Text(
-              'Add your Gemini or Vertex AI key in Settings to start live Japanese-to-English translation.',
+              'Add your Google AI Studio (AIza...) key in Settings to start live Japanese-to-English translation.',
               style: Theme.of(context).textTheme.bodySmall?.copyWith(
                 color: washi.inkPrimary,
               ),

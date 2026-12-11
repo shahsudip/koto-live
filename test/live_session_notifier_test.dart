@@ -76,7 +76,7 @@ class _FakeTranslator implements TranslatorService {
   @override
   Future<Result<String, TranslationFailure>> testConnection(
     AppSettings settings,
-  ) async => const Ok('Connected via Vertex AI');
+  ) async => const Ok('Connected via Google AI Studio');
 
   @override
   Future<Result<List<ConversationTurn>, TranslationFailure>>
@@ -178,7 +178,9 @@ void main() {
       await container
           .read(settingsProvider.notifier)
           .updateSettings(
-            AppSettings.defaults().copyWith(apiKey: 'AQ.test_key'),
+            AppSettings.defaults().copyWith(
+              apiKey: 'AIzaSyTestKey12345678901234567890',
+            ),
           );
       await container.read(liveSessionProvider.notifier).startRecording();
       expect(container.read(liveSessionProvider).isRecording, isTrue);

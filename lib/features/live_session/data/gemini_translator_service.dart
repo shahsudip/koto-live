@@ -42,7 +42,7 @@ abstract interface class TranslatorService {
   });
 }
 
-/// Cross-platform REST client supporting both Vertex AI (Google Cloud credits) and AI Studio.
+/// Cross-platform REST client for Google AI Studio (`generativelanguage.googleapis.com`).
 class GeminiTranslatorService implements TranslatorService {
   GeminiTranslatorService({http.Client? httpClient})
     : _http = httpClient ?? http.Client();
@@ -52,11 +52,6 @@ class GeminiTranslatorService implements TranslatorService {
   Uri _endpointUri(AppSettings settings, {String? modelOverride}) {
     final model = Uri.encodeComponent((modelOverride ?? settings.model).trim());
     final key = Uri.encodeQueryComponent(settings.apiKey.trim());
-    if (settings.useVertexAi) {
-      return Uri.parse(
-        'https://aiplatform.googleapis.com/v1/publishers/google/models/$model:generateContent?key=$key',
-      );
-    }
     return Uri.parse(
       'https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent?key=$key',
     );
@@ -72,7 +67,7 @@ class GeminiTranslatorService implements TranslatorService {
         TranslationFailure(
           code: 'missing_key',
           message:
-              'API key is missing. Open Settings and paste your Vertex AI or Gemini key.',
+              'API key is missing. Open Settings and paste your Google AI Studio (AIza...) key.',
         ),
       );
     }
@@ -146,35 +141,21 @@ class GeminiTranslatorService implements TranslatorService {
       return const TranslationFailure(
         code: 'payment_required',
         message:
-            'Your key works, but this AI Studio project has 0 prepay balance left. Create a fresh free-tier key in a new project at aistudio.google.com/apikey, or enable Vertex AI if using Google Cloud credits.',
-      );
-    }
-    if (status == 403 && lower.contains('endpoints.predict')) {
-      return const TranslationFailure(
-        code: 'iam_missing',
-        message:
-            'Your Vertex AI key reached Google Cloud, but its service account needs permission. In Cloud Console -> IAM, grant "Agent Platform user" (roles/aiplatform.user) to that service account, wait 20 seconds, and test again.',
+            'Your key works, but this AI Studio project has 0 prepay balance left. Create a fresh free-tier key at aistudio.google.com/apikey.',
       );
     }
     if (status == 403 && lower.contains('blocked')) {
       return const TranslationFailure(
         code: 'api_restricted',
         message:
-            'This key has API restrictions blocking audio requests. Open Credentials in Cloud Console and allow "Agent Platform API" (or use a free AIza... key from aistudio.google.com/apikey).',
-      );
-    }
-    if (status == 403 && lower.contains('disabled')) {
-      return const TranslationFailure(
-        code: 'api_disabled',
-        message:
-            'Vertex AI / Agent Platform API is disabled on this Google Cloud project. Enable it in Cloud Console -> APIs & Services, or switch to a free AIza... key.',
+            'This key has API restrictions blocking audio requests. Use an unrestricted AIza... key from aistudio.google.com/apikey.',
       );
     }
     if (status == 401 || status == 403) {
       return TranslationFailure(
         code: 'auth_denied',
         message:
-            'Your key was rejected ($status). Make sure you copied the full key and matched Vertex AI vs. AI Studio mode.',
+            'Your Google AI Studio key was rejected ($status). Make sure you copied a valid AIza... key from aistudio.google.com/apikey.',
       );
     }
     if (status == 404) {
@@ -217,7 +198,7 @@ class GeminiTranslatorService implements TranslatorService {
     );
     return switch (res) {
       Ok(:final value) => Ok(
-        'Connected via ${settings.useVertexAi ? 'Vertex AI' : 'AI Studio'} (${settings.model}): ${value.isEmpty ? 'OK' : value}',
+        'Connected via Google AI Studio (${settings.model}): ${value.isEmpty ? 'OK' : value}',
       ),
       Err(:final failure) => Err(failure),
     };
@@ -239,7 +220,7 @@ class GeminiTranslatorService implements TranslatorService {
     //         (including regional dialects like Kansai-ben over drama BGM).
     // Step 2: Audio-grounded contextual LLM translates verified transcript to natural target
     //         language while honoring the local WeSpeaker voiceprint (`Speaker 1..10+`).
-    if (settings.highAccuracyMode && settings.useVertexAi) {
+    if (settings.highAccuracyMode) {
       final twoStep = await _translateTwoStep(
         wavBytes: wavBytes,
         startSec: startSec,

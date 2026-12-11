@@ -112,7 +112,7 @@ class LiveSessionNotifier extends Notifier<LiveSessionState> {
     if (!settings.hasApiKey) {
       state = state.copyWith(
         errorMessage:
-            'Add your Vertex AI (AQ...) or Gemini API key in Settings first.',
+            'Add your Google AI Studio (AIza...) API key in Settings first.',
       );
       return;
     }
@@ -136,11 +136,11 @@ class LiveSessionNotifier extends Notifier<LiveSessionState> {
         break;
     }
 
-    // Attempt real-time WebSocket `gemini-3.5-transcribe-live` for AI Studio keys;
-    // falls back automatically to Silero VAD + 2-Step REST for Vertex Express keys.
+    // Connect real-time WebSocket streaming for Google AI Studio keys;
+    // falls back to Silero VAD + 2-Step REST if WebSocket cannot connect.
     var liveStreaming = false;
     final liveClient = ref.read(liveTranscribeClientProvider);
-    if (!settings.useVertexAi && settings.apiKey.trim().startsWith('AIza')) {
+    if (settings.apiKey.trim().startsWith('AIza')) {
       liveStreaming = await liveClient.connect(apiKey: settings.apiKey);
       if (!ref.mounted) return;
     }
@@ -364,7 +364,7 @@ class LiveSessionNotifier extends Notifier<LiveSessionState> {
   }) async {
     final settings = ref.read(settingsProvider).settings;
     if (!settings.hasApiKey) {
-      return 'Add your Vertex AI or Gemini API key in Settings first.';
+      return 'Add your Google AI Studio (AIza...) API key in Settings first.';
     }
     final rawPcm = await loadOriginalPcmFromDisk(session.savedFolderPath);
     if (rawPcm == null || rawPcm.length < 16000) {
